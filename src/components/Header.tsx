@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import Logo from "./Logo";
+import NeromaLogo from "./NeromaLogo";
 import { IconClose, IconMenu, IconMoon, IconSun } from "./Icons";
 
 const links = [
@@ -46,7 +46,7 @@ export default function Header() {
     <header className="site-header">
       <div className="container nav-inner">
         <Link href="/" className="brand">
-          <Logo />
+          <NeromaLogo size={40} />
           <span>نروما</span>
         </Link>
 

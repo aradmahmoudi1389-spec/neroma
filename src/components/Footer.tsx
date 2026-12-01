@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Logo from "./Logo";
+import NeromaLogo from "./NeromaLogo";
 
 const cols = [
   {
@@ -23,7 +23,7 @@ export default function Footer() {
         <div className="footer-grid">
           <div>
             <div className="brand">
-              <Logo size={32} />
+              <NeromaLogo size={34} />
               <span>نروما</span>
             </div>
             <p className="muted" style={{ marginTop: 12, fontSize: 14, lineHeight: 2 }}>

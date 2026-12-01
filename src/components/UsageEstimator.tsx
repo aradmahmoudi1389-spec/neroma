@@ -6,18 +6,19 @@ const fa = new Intl.NumberFormat("fa-IR");
 
 export default function UsageEstimator() {
   const [pages, setPages] = useState(5);
-  // Rough illustration only: ~40 requests per page for build + edits.
+  // Rough estimate: about 40 requests per page for building and edits.
   const requests = pages * 40;
   const plan = requests <= 100 ? "شروع رایگان" : requests <= 600 ? "پلاس روزمره" : "حرفه‌ای Pro";
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-card p-6">
-      <h3 className="text-lg font-bold">برآورد تقریبی مصرف</h3>
-      <p className="mt-2 text-sm text-muted">تعداد صفحه‌های سایتت را انتخاب کن تا یک تخمین ساده ببینی.</p>
-      <label htmlFor="pages" className="mt-5 flex items-center justify-between text-sm">
-        <span>تعداد صفحه</span>
-        <span className="font-bold text-ice">{fa.format(pages)}</span>
-      </label>
+    <div className="card">
+      <h3 style={{ fontSize: 18 }}>برآورد تقریبی مصرف</h3>
+      <p className="muted" style={{ marginTop: 8, fontSize: 14 }}>تعداد صفحه‌های سایتت را انتخاب کن تا یک تخمین ساده ببینی.</p>
+
+      <div className="usage-row">
+        <label htmlFor="pages">تعداد صفحه</label>
+        <span className="num" style={{ color: "var(--ice)", fontWeight: 700 }}>{fa.format(pages)}</span>
+      </div>
       <input
         id="pages"
         type="range"
@@ -25,12 +26,13 @@ export default function UsageEstimator() {
         max={30}
         value={pages}
         onChange={(e) => setPages(Number(e.target.value))}
-        className="mt-2 w-full accent-[#2563eb]"
+        className="range"
       />
-      <p className="mt-4 text-sm leading-7">
-        حدود <b>{fa.format(requests)}</b> درخواست در ماه؛ پلن پیشنهادی: <b className="text-ice">{plan}</b>
+
+      <p className="result">
+        حدود <b>{fa.format(requests)}</b> درخواست در ماه؛ پلن پیشنهادی: <b style={{ color: "var(--ice)" }}>{plan}</b>
       </p>
-      <p className="mt-1 text-xs text-muted">این عدد فقط یک برآورد تقریبی است و مصرف واقعی بسته به کارت متفاوت است.</p>
+      <p className="muted" style={{ marginTop: 4, fontSize: 12 }}>این عدد فقط یک برآورد تقریبی است و مصرف واقعی بسته به کار متفاوت است.</p>
     </div>
   );
 }

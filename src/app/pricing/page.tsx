@@ -1,8 +1,10 @@
 import Link from "next/link";
 import UsageEstimator from "@/components/UsageEstimator";
+import { IconCheck } from "@/components/Icons";
 
 export const metadata = { title: "تعرفه‌ها | نروما" };
 
+// Prices are placeholders until the final tariff is confirmed.
 const plans = [
   {
     name: "شروع رایگان",
@@ -29,61 +31,51 @@ const plans = [
 
 const faq = [
   { q: "آیا سورس‌کد سایت مال خودم است؟", a: "بله، مالکیت کامل کدی که می‌سازی با خودت است." },
-  { q: "اگر مصرفم بیشتر شد چه می‌شود؟", a: "قبل از رسیدن به سقف، خبرت می‌کنیم و می‌توانی پلن را عوض کنی." },
-  { q: "پرداخت چطور انجام می‌شود؟", a: "پرداخت به‌صورت ریالی و از طریق درگاه پرداخت انجام می‌شود." },
+  { q: "اگر مصرفم بیشتر شد چه می‌شود؟", a: "قبل از رسیدن به سقف خبرت می‌کنیم و می‌توانی پلن را عوض کنی." },
+  { q: "پرداخت چطور انجام می‌شود؟", a: "پرداخت ریالی و از طریق درگاه پرداخت انجام می‌شود." },
   { q: "می‌توانم هر زمان لغو کنم؟", a: "بله، هر وقت خواستی اشتراکت را متوقف کن." },
 ];
 
 export default function Pricing() {
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-16">
-      <h1 className="text-3xl font-extrabold sm:text-4xl">تعرفه‌ها</h1>
-      <p className="mb-10 mt-3 text-muted">سه پلن شفاف؛ قیمت‌ها به تومان و ماهانه است.</p>
+    <section className="container page-head section" style={{ paddingTop: 48 }}>
+      <h1 className="h1">تعرفه‌ها</h1>
+      <p className="lead">سه پلن شفاف؛ قیمت‌ها به تومان و ماهانه است.</p>
 
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid cols-3" style={{ marginTop: 40 }}>
         {plans.map((p) => (
-          <article
-            key={p.name}
-            className={`rounded-2xl border p-6 ${
-              p.highlight ? "border-primary bg-card shadow-[0_0_40px_-10px_rgba(37,99,235,0.7)]" : "border-white/10 bg-card"
-            }`}
-          >
-            <h2 className="text-lg font-bold">{p.name}</h2>
-            <p className="mt-1 text-xs text-muted">{p.note}</p>
-            <p className="mt-5">
-              <span className="text-3xl font-extrabold">{p.price}</span>
-              <span className="mr-1 text-sm text-muted">تومان / ماه</span>
+          <article key={p.name} className={`card plan ${p.highlight ? "highlight" : ""}`}>
+            <h2 style={{ fontSize: 20 }}>{p.name}</h2>
+            <p className="muted" style={{ fontSize: 13 }}>{p.note}</p>
+            <p className="price">
+              {p.price}
+              <small>تومان / ماه</small>
             </p>
-            <ul className="mt-5 space-y-2 text-sm">
+            <ul className="features">
               {p.features.map((f) => (
-                <li key={f} className="flex gap-2">
-                  <span className="text-ice">✓</span>
+                <li key={f} style={{ display: "flex", gap: 8 }}>
+                  <IconCheck style={{ color: "var(--ice)", flexShrink: 0, marginTop: 4 }} />
                   {f}
                 </li>
               ))}
             </ul>
-            <Link
-              href="/auth"
-              className={`mt-6 block rounded-full py-2.5 text-center text-sm transition ${
-                p.highlight ? "bg-primary text-white hover:bg-primary-strong" : "border border-white/15 hover:bg-white/5"
-              }`}
-            >
+            <Link href="/auth" className={`btn ${p.highlight ? "btn-primary" : "btn-ghost"}`}>
               انتخاب پلن
             </Link>
           </article>
         ))}
       </div>
 
-      <div className="mt-10">
+      <div style={{ marginTop: 40 }}>
         <UsageEstimator />
       </div>
 
-      <h2 className="mb-5 mt-16 text-2xl font-bold">سوالات پرتکرار</h2>
-      <div className="space-y-3">
+      <h2 className="h2" style={{ marginTop: 72, fontSize: 26 }}>سوالات پرتکرار</h2>
+      <div className="faq" style={{ marginTop: 24 }}>
         {faq.map((f) => (
-          <details key={f.q} className="group rounded-xl border border-white/10 bg-card p-4">
-            <summary className="cursor-pointer list-none font-medium">{f.q}</summary>
-            <p className="mt-3 text-sm leading-7 text-muted">{f.a}</p>
+          <details key={f.q}>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
           </details>
         ))}
       </div>

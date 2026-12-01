@@ -10,33 +10,27 @@ export default function Tabs({ tabs }: { tabs: Tab[] }) {
 
   return (
     <div>
-      <div role="tablist" className="flex flex-wrap gap-2">
+      <div className="tabs-bar" role="tablist" aria-label="بخش‌های امکانات">
         {tabs.map((t) => (
           <button
             key={t.id}
+            type="button"
             role="tab"
             aria-selected={t.id === active}
+            className="tab"
             onClick={() => setActive(t.id)}
-            className={`rounded-full px-5 py-2 text-sm transition ${
-              t.id === active
-                ? "bg-primary text-white"
-                : "border border-white/10 text-muted hover:text-foreground"
-            }`}
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <div role="tabpanel" className="mt-6 rounded-2xl border border-white/10 bg-card p-6 sm:p-8">
-        <h3 className="text-xl font-bold">{current.title}</h3>
-        <p className="mt-3 leading-8 text-muted">{current.body}</p>
-        <ul className="mt-5 space-y-2 text-sm">
+      <div role="tabpanel" className="card tab-panel" style={{ padding: 32 }}>
+        <h2 className="h2" style={{ fontSize: 24 }}>{current.title}</h2>
+        <p className="muted" style={{ marginTop: 14, lineHeight: 2 }}>{current.body}</p>
+        <ul className="check-list">
           {current.points.map((p) => (
-            <li key={p} className="flex items-start gap-2">
-              <span className="mt-1 text-ice">●</span>
-              <span>{p}</span>
-            </li>
+            <li key={p}>{p}</li>
           ))}
         </ul>
       </div>

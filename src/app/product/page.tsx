@@ -27,18 +27,20 @@ const tabs = [
   {
     id: "trust",
     label: "اینماد و درگاه پرداخت",
-    title: "در گرفتن اینماد و درگاه پرداخت کنارتو هستیم",
-    body: "در مراحل گرفتن اینماد و درگاه پرداخت راهنماییت می‌کنیم و چک‌لیست می‌دیم. مراحل ثبت و درخواست را خودت انجام می‌دی و ما قدم‌به‌قدم همراهیت می‌کنیم.",
+    title: "در گرفتن اینماد و درگاه پرداخت کنارت هستیم",
+    body: "در مراحل گرفتن اینماد و درگاه پرداخت راهنمایت می‌کنیم. چک‌لیست و راهنمای کاملش را می‌دهیم و خودت انجامش می‌دهی.",
     points: ["چک‌لیست مدارک و مراحل", "راهنمای انتخاب درگاه پرداخت", "یادآوری مراحل باقی‌مانده"],
   },
 ];
 
 export default function Product() {
   return (
-    <section className="mx-auto max-w-4xl px-4 pt-16">
-      <h1 className="text-3xl font-extrabold sm:text-4xl">امکانات نروما</h1>
-      <p className="mb-8 mt-3 text-muted">هر بخش را انتخاب کن تا جزئیاتش را ببینی.</p>
-      <Tabs tabs={tabs} />
+    <section className="container page-head section" style={{ paddingTop: 48 }}>
+      <h1 className="h1">امکانات نروما</h1>
+      <p className="lead">هر بخش را انتخاب کن تا جزئیاتش را ببینی.</p>
+      <div style={{ marginTop: 32 }}>
+        <Tabs tabs={tabs} />
+      </div>
     </section>
   );
 }

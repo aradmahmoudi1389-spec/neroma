@@ -1,22 +1,32 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/vazirmatn";
-import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
-import Nav from "@/components/Nav";
+import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "نروما | دستیار حرفه‌ای ساخت و توسعه سایت",
+  title: "نروما | دستیار حرفه‌ای ساخت، توسعه و مدیریت سایت",
   description:
-    "با نروما به‌سادگی وب‌سایت خود را بسازید، با چند کلیک ویرایش کنید و همه‌چیز را در یک فضای کاری مدیریت کنید.",
+    "با نروما به‌سادگی وب‌سایت خود را بسازید، با چند کلیک ویرایش کنید و همه‌چیز را در یک پنل مدیریت کنید.",
 };
+
+// Runs before first paint so the saved theme applies without a flash. Default is dark.
+const themeScript = `try{var t=localStorage.getItem('neroma-theme');document.documentElement.classList.toggle('dark',t!=='light')}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fa" dir="rtl" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">
-        <Nav />
-        <main className="flex-1">{children}</main>
+    <html lang="fa" dir="rtl" className="dark" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400..800&family=JetBrains+Mono:wght@400..700&display=swap"
+        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="site">
+        <Header />
+        <main>{children}</main>
         <Footer />
       </body>
     </html>

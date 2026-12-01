@@ -3,7 +3,7 @@ import PromptBox from "@/components/PromptBox";
 import Mockup from "@/components/Mockup";
 import MiniPreview from "@/components/MiniPreview";
 import { templates } from "@/lib/templates";
-import { IconChat, IconCheck, IconDashboard, IconEdit, IconSpark, IconX } from "@/components/Icons";
+import { IconChat, IconCheck, IconDashboard, IconDot, IconEdit, IconSpark, IconX } from "@/components/Icons";
 
 const features = [
   { icon: IconSpark, title: "ساخت سایت از توضیح فارسی", text: "ایده‌ات را به فارسی بنویس. نروما صفحه‌ها و متن اولیه را می‌سازد." },
@@ -28,7 +28,7 @@ const faq = [
 export default function Home() {
   return (
     <>
-      <section className="container hero">
+      <section className="container hero glow">
         <div>
           <span className="eyebrow">دستیار هوشمند توسعه وب</span>
           <h1 className="h1" style={{ marginTop: 20 }}>
@@ -75,7 +75,7 @@ export default function Home() {
             <ul>
               {["کد خام و بدون ساختار تحویل می‌گیری", "برای هر تغییر کوچک باید دوباره پرامپت بنویسی", "پنل مدیریت و بررسی امنیتی را خودت باید بسازی"].map((t) => (
                 <li key={t}>
-                  <IconX style={{ color: "#f87171", flexShrink: 0, marginTop: 4 }} />
+                  <IconDot tone="bad"><IconX /></IconDot>
                   <span>{t}</span>
                 </li>
               ))}
@@ -86,7 +86,7 @@ export default function Home() {
             <ul>
               {["از طراحی تا انتشار، در یک مسیر", "ویرایش مستقیم روی صفحه با چند کلیک", "پنل مدیریت مشتری و بررسی امنیتی همراه سایت"].map((t) => (
                 <li key={t}>
-                  <IconCheck style={{ color: "#22c55e", flexShrink: 0, marginTop: 4 }} />
+                  <IconDot tone="ok"><IconCheck /></IconDot>
                   <span>{t}</span>
                 </li>
               ))}
@@ -144,7 +144,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="container section">
+      <section className="container section glow">
         <div className="card" style={{ textAlign: "center", padding: "48px 24px" }}>
           <h2 className="h2">همین حالا اولین سایتت را بساز</h2>
           <p className="lead" style={{ margin: "16px auto 0" }}>ثبت‌نام با شماره موبایل و شروع رایگان.</p>

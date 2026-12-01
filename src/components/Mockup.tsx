@@ -4,7 +4,7 @@ import { useRef, useState, type MouseEvent } from "react";
 
 const LABELS = ["شروع", "خرید الان", "رزرو میز"];
 
-/** Interactive 3D mockup: AI chat (right), live site preview with clickable button and animated cursor (middle), status panel (left). */
+/** 3D mockup: AI chat (right), live site preview with a clickable button and an animated cursor (middle), status panel (left). */
 export default function Mockup() {
   const wrap = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
@@ -20,11 +20,17 @@ export default function Mockup() {
   }
 
   const label = LABELS[step % LABELS.length];
+  // Base angle plus a parallax of at most ±4 degrees following the mouse.
   const rotY = -8 + tilt.x * 8;
-  const rotX = 4 - tilt.y * 6;
+  const rotX = 4 - tilt.y * 8;
 
   return (
-    <div className="mock-wrap" ref={wrap} onMouseMove={onMove} onMouseLeave={() => setTilt({ x: 0, y: 0 })}>
+    <div
+      className="mock-wrap"
+      ref={wrap}
+      onMouseMove={onMove}
+      onMouseLeave={() => setTilt({ x: 0, y: 0 })}
+    >
       <div
         className="mock"
         style={{ transform: `perspective(1400px) rotateY(${rotY}deg) rotateX(${rotX}deg)` }}
@@ -33,7 +39,14 @@ export default function Mockup() {
           <div className="bubble bubble-user">یک سایت برای کافه‌ام بساز</div>
           <div className="bubble bubble-ai">طرح آماده شد: منو، گالری و فرم رزرو.</div>
           <div className="bubble bubble-user">دکمه را آبی کن</div>
-          <div className="bubble bubble-ai">انجام شد ✓</div>
+          <div className="bubble bubble-ai bubble-new" key={step}>
+            {step === 0 ? "روی دکمه کلیک کن تا تغییر را ببینی" : `دکمه به «${label}» تغییر کرد ✓`}
+          </div>
+          <div className="typing" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
         </aside>
 
         <section className="mock-panel mock-site" aria-label="پیش‌نمایش زنده سایت">
@@ -46,11 +59,11 @@ export default function Mockup() {
             </span>
           </div>
           <div className="mock-card" />
-          <div className="mock-title" />
+          <div className="mock-title is-target" />
           <div className="mock-title short" />
           <button
             type="button"
-            className={`mock-btn ${step > 0 ? "is-selected" : ""}`}
+            className={`mock-btn is-target ${step > 0 ? "is-selected" : ""}`}
             onClick={() => setStep((s) => s + 1)}
           >
             {label}

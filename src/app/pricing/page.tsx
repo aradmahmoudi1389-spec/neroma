@@ -1,6 +1,6 @@
 import Link from "next/link";
 import UsageEstimator from "@/components/UsageEstimator";
-import { IconCheck } from "@/components/Icons";
+import { IconCheck, IconDot } from "@/components/Icons";
 
 export const metadata = { title: "تعرفه‌ها | نروما" };
 
@@ -54,7 +54,7 @@ export default function Pricing() {
             <ul className="features">
               {p.features.map((f) => (
                 <li key={f} style={{ display: "flex", gap: 8 }}>
-                  <IconCheck style={{ color: "var(--ice)", flexShrink: 0, marginTop: 4 }} />
+                  <IconDot tone="info"><IconCheck /></IconDot>
                   {f}
                 </li>
               ))}

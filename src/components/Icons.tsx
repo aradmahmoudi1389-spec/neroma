@@ -1,10 +1,13 @@
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 type P = SVGProps<SVGSVGElement>;
 
-function Svg(props: P) {
+/** Every icon has a fixed 18x18 size so it never stretches to fill its container. */
+function Svg({ className = "w-4 h-4 shrink-0", ...props }: P) {
   return (
     <svg
+      width={18}
+      height={18}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -12,8 +15,23 @@ function Svg(props: P) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      className={className}
       {...props}
     />
+  );
+}
+
+/** Small fixed circle that holds a status icon beside text. */
+export function IconDot({ tone, children }: { tone: "ok" | "bad" | "info"; children: ReactNode }) {
+  const tones = {
+    ok: "bg-green-500/15 text-green-500",
+    bad: "bg-red-500/15 text-red-400",
+    info: "bg-blue-500/15 text-sky-400",
+  };
+  return (
+    <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${tones[tone]}`}>
+      {children}
+    </span>
   );
 }
 

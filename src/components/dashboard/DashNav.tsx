@@ -25,7 +25,7 @@ function Moon() {
 }
 
 const MAIN = [
-  { href: "/", label: "پروژه‌ها", icon: IcFolder },
+  { href: "/dashboard", label: "پروژه‌ها", icon: IcFolder },
   { href: "/studio/crm", label: "ساخته‌های من", icon: IcGrid },
   { href: "/templates", label: "استایل‌ها و قالب‌ها", icon: IcLayers },
 ];
@@ -70,7 +70,7 @@ export default function DashNav() {
     window.location.href = `/studio/${p.id}`;
   }
 
-  const isOn = (href: string) => href === "/" ? path === "/" : path === href || path.startsWith(href);
+  const isOn = (href: string) => href === "/dashboard" ? path === "/dashboard" : path === href || path.startsWith(href);
 
   const item = (it: { href: string; label: string; icon: React.ComponentType<React.SVGProps<SVGSVGElement>> }) => (
     <li key={it.label}>

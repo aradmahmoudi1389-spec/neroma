@@ -348,7 +348,7 @@ export default function Studio({ projectId }: { projectId?: string }) {
       <header className="studio-top">
         <div className="top-start">
           {projectId && (
-            <Link href="/" className="btn btn-ghost btn-sm" title="بازگشت به داشبورد">← داشبورد</Link>
+            <Link href="/dashboard" className="btn btn-ghost btn-sm" title="بازگشت به داشبورد">← داشبورد</Link>
           )}
           <IconBtn label="جمع یا باز کردن منو" onClick={toggleNav}>
             <IcMenu />

@@ -1,4 +1,5 @@
 import { INITIAL_FILES, type Files } from "@/lib/studio";
+import { cleanExport } from "@/lib/inspect-tagger";
 
 export type Space = "general" | "build" | "crm";
 
@@ -51,5 +52,7 @@ export function deleteProject(id: string) {
 }
 
 export function bundleFiles(p: Project): string {
-  return JSON.stringify({ name: p.name, files: p.files }, null, 2);
+  const clean: Record<string, string> = {};
+  for (const [name, code] of Object.entries(p.files)) clean[name] = cleanExport(code);
+  return JSON.stringify({ name: p.name, files: clean }, null, 2);
 }

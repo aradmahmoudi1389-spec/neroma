@@ -1,0 +1,12 @@
+/* ---- mobile app shell ---- */
+.small { font-size: 13px; }
+.mobile-shell { min-height: 100vh; display: flex; flex-direction: column; padding-bottom: 76px; }
+.mobile-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--glass); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.mobile-top strong { font-size: 16px; }
+.mobile-body { flex: 1; padding: 16px; display: grid; gap: 14px; }
+.mobile-tabs { position: fixed; bottom: 0; inset-inline: 0; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--glass); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
+.mobile-tab { display: grid; justify-items: center; gap: 4px; padding: 6px 2px; border: 0; background: transparent; color: var(--muted); font-size: 11px; border-radius: 12px; }
+.mobile-tab.on { color: var(--ice); }
+.status-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+.quick-fix { display: grid; gap: 8px; }
+.quick-fix textarea { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-1); color: var(--fg); padding: 10px 12px; font: inherit; font-size: 14px; outline: none; }

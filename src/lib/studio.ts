@@ -1,3 +1,5 @@
+import { SKILL_LABELS } from "@/lib/skills-registry";
+
 export type Files = Record<string, string>;
 
 export type Rect = { top: number; left: number; width: number; height: number };
@@ -36,7 +38,8 @@ body { margin: 0; font-family: Tahoma, sans-serif; background: #0b1224; color: #
 .card p { margin: 0; color: #38bdf8; }`,
 };
 
-export const SKILLS = ["طراحی UI", "کدنویسی", "امنیت", "راهنمای اینماد و درگاه"];
+// The five specialized skills from skills-registry.ts, selectable in the studio.
+export const SKILLS = SKILL_LABELS;
 
 // Injected into the preview. It talks to the parent only via postMessage, and only
 // reports the element's tag, text and a bounding box, never anything from the parent.

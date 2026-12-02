@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { normalizePhone } from "./phone";
 import { OTP_MAX_ATTEMPTS, OTP_TTL_MS, generateOtpCode, hashOtp, otpMatches } from "./otp";
 import { hashSessionToken, newSessionToken, sessionExpiry } from "./session";
-import { sendOtpSms, SmsNotConfiguredError } from "@/lib/sms";
+import { sendOtpSms, SmsError } from "@/lib/sms";
 
 export type ServiceError = { status: number; code: string; message: string };
 
@@ -32,10 +32,16 @@ export async function sendOtp(rawPhone: unknown): Promise<{ ok: true; expiresInS
   try {
     await sendOtpSms(phone, code);
   } catch (e) {
-    if (e instanceof SmsNotConfiguredError) {
+    // No code is stored and no success is reported unless the provider accepted the request.
+    if (e instanceof SmsError && e.code === "config_missing") {
+      // Names of missing variables are logged server-side only; the user sees a generic message.
+      console.error(`[auth/send-otp] ${e.message}`);
       return err(503, "sms_not_configured", "ارسال پیامک هنوز فعال نشده است.");
     }
-    // Do not store a code the user never received.
+    if (e instanceof SmsError && e.code === "timeout") {
+      return err(504, "sms_timeout", "سرویس پیامک پاسخ نداد. کمی بعد دوباره تلاش کنید.");
+    }
+    console.error(`[auth/send-otp] sms failure: ${e instanceof SmsError ? e.code : "unknown"}`);
     return err(502, "sms_failed", "ارسال کد ناموفق بود. دوباره تلاش کنید.");
   }
 

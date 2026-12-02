@@ -1,5 +1,8 @@
 export type Files = Record<string, string>;
 
+export type Rect = { top: number; left: number; width: number; height: number };
+export type Selected = { tag: string; text: string; html: string; rect: Rect };
+
 export const INITIAL_FILES: Files = {
   "index.html": `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -33,22 +36,17 @@ body { margin: 0; font-family: Tahoma, sans-serif; background: #0b1224; color: #
 .card p { margin: 0; color: #38bdf8; }`,
 };
 
-export const SKILLS = [
-  "طراحی غیرتکراری",
-  "امنیت OWASP",
-  "معماری دیتابیس",
-  "راهنمای اینماد و درگاه",
-];
+export const SKILLS = ["طراحی UI", "کدنویسی", "امنیت", "راهنمای اینماد و درگاه"];
 
-// Helper script injected into the preview. It only talks to the parent through postMessage,
-// so the sandboxed iframe (no same-origin) stays isolated.
+// Injected into the preview. It talks to the parent only via postMessage, and only
+// reports the element's tag, text and a bounding box, never anything from the parent.
 const INSPECT_SCRIPT = `<script>(function(){
 var on=false,last=null;
 function clear(){if(last){last.style.outline="";last.style.outlineOffset="";last=null;}}
 window.addEventListener("message",function(e){if(e.data&&e.data.type==="inspect-mode"){on=!!e.data.on;if(!on)clear();}});
 document.addEventListener("mouseover",function(e){if(!on)return;clear();last=e.target;last.style.outline="2px solid #2563eb";last.style.outlineOffset="3px";});
-document.addEventListener("click",function(e){if(!on)return;e.preventDefault();e.stopPropagation();var t=e.target;
-parent.postMessage({type:"inspect-select",tag:t.tagName.toLowerCase(),text:(t.textContent||"").trim().slice(0,120),html:t.outerHTML.slice(0,400)},"*");},true);
+document.addEventListener("click",function(e){if(!on)return;e.preventDefault();e.stopPropagation();var t=e.target;var r=t.getBoundingClientRect();
+parent.postMessage({type:"inspect-select",tag:t.tagName.toLowerCase(),text:(t.textContent||"").trim().slice(0,120),html:t.outerHTML.slice(0,400),rect:{top:r.top,left:r.left,width:r.width,height:r.height}},"*");},true);
 })();</script>`;
 
 export function buildPreview(files: Files): string {

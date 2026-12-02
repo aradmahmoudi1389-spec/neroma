@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import { INITIAL_FILES, type Files } from "@/lib/studio";
 import { cleanExport } from "@/lib/inspect-tagger";
+import { getLocal, setLocal, useLocal } from "@/lib/client-state";
 
 export type Space = "general" | "build" | "crm";
 
@@ -14,20 +16,30 @@ export type Project = {
 const KEY = "neroma-projects";
 
 /** Projects are kept in this browser only (localStorage). Nothing is stored on a server yet. */
-export function loadProjects(): Project[] {
+export function parseProjects(raw: string | null): Project[] {
+  if (!raw) return [];
   try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Project[]) : [];
+    return JSON.parse(raw) as Project[];
   } catch {
     return [];
   }
 }
 
+export function loadProjects(): Project[] {
+  return parseProjects(getLocal(KEY));
+}
+
+/** Reactive list: re-renders whenever projects are created or deleted. */
+export function useProjects(): Project[] {
+  const raw = useLocal(KEY);
+  return useMemo(() => parseProjects(raw), [raw]);
+}
+
 function saveProjects(list: Project[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
+    setLocal(KEY, JSON.stringify(list.slice(0, 50)));
   } catch {
-    // Storage full or blocked; the project still opens for this visit.
+    // Serialization failed; nothing else to do here.
   }
 }
 

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import NeromaLogo from "@/components/NeromaLogo";
 import { askAI, type Msg } from "@/components/studio/Studio";
 import { SKILLS } from "@/lib/studio";
-import { bundleFiles, createProject, deleteProject, loadProjects, type Project, type Space } from "@/lib/projects";
+import { useIsClient } from "@/lib/client-state";
+import { bundleFiles, createProject, deleteProject, useProjects, type Project, type Space } from "@/lib/projects";
 
 const MODELS = [
   { id: "claude-haiku-5-5", label: "Claude", ready: true },
@@ -45,19 +46,15 @@ function download(p: Project) {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [hello, setHello] = useState("");
-  const [projects, setProjects] = useState<Project[]>([]);
+  const isClient = useIsClient();
+  const projects = useProjects();
+  const hello = isClient ? greeting() : "";
   const [prompt, setPrompt] = useState("");
   const [space, setSpace] = useState<Space>("build");
   const [model, setModel] = useState(MODELS[0].id);
   const [skills, setSkills] = useState<string[]>([SKILLS[0]]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-
-  useEffect(() => {
-    setHello(greeting());
-    setProjects(loadProjects());
-  }, []);
 
   function toggleSkill(s: string) {
     setSkills((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
@@ -176,7 +173,7 @@ export default function DashboardPage() {
                 <div className="inline-row">
                   <Link href={`/studio/${p.id}`} className="btn btn-primary btn-sm">باز کردن</Link>
                   <button type="button" className="icon-btn" aria-label="دانلود سورس‌کد" title="دانلود سورس‌کد" onClick={() => download(p)}>⤓</button>
-                  <button type="button" className="icon-btn" aria-label="حذف پروژه" title="حذف پروژه" onClick={() => { if (confirm("این پروژه از این مرورگر حذف شود؟")) { deleteProject(p.id); setProjects(loadProjects()); } }}>✕</button>
+                  <button type="button" className="icon-btn" aria-label="حذف پروژه" title="حذف پروژه" onClick={() => { if (confirm("این پروژه از این مرورگر حذف شود؟")) deleteProject(p.id); }}>✕</button>
                 </div>
               </li>
             ))}

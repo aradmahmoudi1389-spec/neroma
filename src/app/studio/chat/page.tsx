@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Chat, askAI, type Msg } from "@/components/studio/Studio";
 import { IcPlus, IcTrash } from "@/components/studio/ui";
+import { getLocal, setLocal, useLocal } from "@/lib/client-state";
 
 type Conv = { id: string; title: string; messages: Msg[] };
 
@@ -12,61 +13,60 @@ const MODELS = [
   { id: "claude-sonnet-5-5", label: "حرفه‌ای‌تر" },
 ];
 
+function parseConvs(raw: string | null): Conv[] {
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as Conv[];
+  } catch {
+    return [];
+  }
+}
+
+/** Read-modify-write on storage, so async replies never overwrite newer state. */
+function updateConvs(fn: (list: Conv[]) => Conv[]) {
+  setLocal(KEY, JSON.stringify(fn(parseConvs(getLocal(KEY))).slice(0, 50)));
+}
+
+/** New conversation id. Kept outside the component so render never calls an impure function. */
+function newConvId(): string {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export default function ChatPage() {
-  const [convs, setConvs] = useState<Conv[]>([]);
+  // Conversations live in this browser only (localStorage). Nothing is sent to a server for storage.
+  const convs = parseConvs(useLocal(KEY));
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState(MODELS[0].id);
-  const [loaded, setLoaded] = useState(false);
-
-  // Conversations live in this browser only (localStorage). Nothing is sent to a server for storage.
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) setConvs(JSON.parse(raw) as Conv[]);
-    } catch {
-      // Corrupt or blocked storage: start with an empty history.
-    }
-    setLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    if (!loaded) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(convs.slice(0, 50)));
-    } catch {
-      // Storage full or blocked; history stays in memory for this visit.
-    }
-  }, [convs, loaded]);
 
   const active = convs.find((c) => c.id === activeId);
 
   async function send(text: string) {
-    const id = activeId ?? `c${Date.now()}`;
+    const id = activeId ?? newConvId();
     const list: Msg[] = [...(active?.messages ?? []), { role: "user", content: text }];
 
     if (!activeId) {
       setActiveId(id);
-      setConvs((c) => [{ id, title: text.slice(0, 30), messages: list }, ...c]);
+      updateConvs((c) => [{ id, title: text.slice(0, 30), messages: list }, ...c]);
     } else {
-      setConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: list } : x)));
+      updateConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: list } : x)));
     }
 
     setBusy(true);
     try {
       const reply = await askAI({ kind: "chat", model, skills: [], messages: list });
-      setConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: [...list, { role: "assistant", content: reply }] } : x)));
+      updateConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: [...list, { role: "assistant", content: reply }] } : x)));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "نامشخص";
-      setConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: [...list, { role: "assistant", content: `خطا: ${msg}` }] } : x)));
+      updateConvs((c) => c.map((x) => (x.id === id ? { ...x, messages: [...list, { role: "assistant", content: `خطا: ${msg}` }] } : x)));
     } finally {
       setBusy(false);
     }
   }
 
   function removeConv(id: string) {
-    setConvs((c) => c.filter((x) => x.id !== id));
+    updateConvs((c) => c.filter((x) => x.id !== id));
     if (activeId === id) setActiveId(null);
   }
 

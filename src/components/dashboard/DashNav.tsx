@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import NeromaLogo from "@/components/NeromaLogo";
-import { IcChat, IcGrid, IcLayers, IcPlug, IcReceipt, IcTicket, IcFolder, IcUser, IconBtn } from "@/components/studio/ui";
-import { createProject, loadProjects } from "@/lib/projects";
+import { IcChat, IcGrid, IcLayers, IcPlug, IcReceipt, IcTicket, IcFolder, IconBtn } from "@/components/studio/ui";
+import { createProject, useProjects } from "@/lib/projects";
+import { useHtmlIsDark } from "@/lib/client-state";
 
 function Bell() {
   return (
@@ -46,17 +46,13 @@ const INFRA = [
 /** Right sidebar for the dashboard: brand and new project, sections, credit and account pinned at the bottom. */
 export default function DashNav() {
   const path = usePathname() ?? "";
-  const [dark, setDark] = useState(true);
-  const [spaceNames, setSpaceNames] = useState<string[]>([]);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-    setSpaceNames(Array.from(new Set(loadProjects().map((p) => (p.space === "build" ? "ساخت سایت" : p.space === "crm" ? "CRM" : "عمومی")))));
-  }, [path]);
+  const router = useRouter();
+  const dark = useHtmlIsDark();
+  const projects = useProjects();
+  const spaceNames = Array.from(new Set(projects.map((p) => (p.space === "build" ? "ساخت سایت" : p.space === "crm" ? "CRM" : "عمومی"))));
 
   function toggleTheme() {
     const next = !dark;
-    setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("neroma-theme", next ? "dark" : "light");
@@ -67,7 +63,7 @@ export default function DashNav() {
 
   function newProject() {
     const p = createProject("پروژه جدید", "build");
-    window.location.href = `/studio/${p.id}`;
+    router.push(`/studio/${p.id}`);
   }
 
   const isOn = (href: string) => href === "/dashboard" ? path === "/dashboard" : path === href || path.startsWith(href);

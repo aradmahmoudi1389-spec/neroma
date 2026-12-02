@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import NeromaLogo from "@/components/NeromaLogo";
-import { loadProjects, type Project } from "@/lib/projects";
+import { useProjects, type Project } from "@/lib/projects";
 import "../studio/studio-shell.css";
 import "../dashboard/dashboard.css";
 import "./mobile.css";
@@ -20,18 +21,19 @@ function spaceLabel(s: Project["space"]) {
   return s === "build" ? "ساخت سایت" : s === "crm" ? "مدیریت و CRM" : "عمومی";
 }
 
+type Health = { ok: boolean; checks?: Record<string, boolean> };
+
 export default function MobilePage() {
   const [tab, setTab] = useState<Tab>("projects");
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [health, setHealth] = useState<{ ok: boolean; checks?: Record<string, boolean> } | null>(null);
+  const projects = useProjects();
+  const [health, setHealth] = useState<Health | null>(null);
   const [msg, setMsg] = useState("");
   const [sent, setSent] = useState(false);
 
   useEffect(() => {
-    setProjects(loadProjects());
     fetch("/api/health")
       .then((r) => r.json())
-      .then(setHealth)
+      .then((data: Health) => setHealth(data))
       .catch(() => setHealth({ ok: false }));
   }, []);
 
@@ -58,13 +60,13 @@ export default function MobilePage() {
               <p className="muted small">هنوز پروژه‌ای نساخته‌ای.</p>
             ) : (
               projects.map((p) => (
-                <a key={p.id} href={`/studio/${p.id}`} className="recent-row" style={{ textDecoration: "none" }}>
+                <Link key={p.id} href={`/studio/${p.id}`} className="recent-row" style={{ textDecoration: "none" }}>
                   <div className="recent-info">
                     <span className="recent-name">{p.name}</span>
                     <span className="muted small">{spaceLabel(p.space)}</span>
                   </div>
                   <span className="btn btn-ghost btn-sm">باز کردن</span>
-                </a>
+                </Link>
               ))
             )}
           </>
@@ -91,7 +93,7 @@ export default function MobilePage() {
           <>
             <h2 className="page-title" style={{ fontSize: 18 }}>CRM مشتریان</h2>
             <p className="muted small">برای مدیریت کامل کاربران و سفارش‌ها، نسخه‌ی دسکتاپ صفحه‌ی «پروژه‌ها و CRM» را باز کن.</p>
-            <a href="/studio/crm" className="btn btn-primary btn-sm" style={{ width: "fit-content" }}>باز کردن CRM</a>
+            <Link href="/studio/crm" className="btn btn-primary btn-sm" style={{ width: "fit-content" }}>باز کردن CRM</Link>
           </>
         )}
 

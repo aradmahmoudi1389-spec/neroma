@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import NeromaLogo from "@/components/NeromaLogo";
 import { IconCheck, IconDashboard, IconDot, IconShield, IconSpark, IconX } from "@/components/Icons";
 import { INITIAL_FILES, SKILLS, buildPreview, type Files, type Selected } from "@/lib/studio";
 import { auditFiles } from "@/lib/security-audit";
+import { getLocal, setLocal, useHtmlIsDark, useLocal } from "@/lib/client-state";
+import { useProjects } from "@/lib/projects";
 import { IcClip, IcFolder, IcGithub, IcInspect, IcMenu, IcMoon, IcSun, IcTerminal, IconBtn } from "./ui";
 import { MSG_KEY } from "./StudioNav";
 
@@ -156,9 +159,25 @@ export function Chat({ messages, busy, draft, setDraft, onSend, onFile, placehol
   );
 }
 
+/** First saved assistant exchange for a project; empty if missing or unreadable. */
+function parseFirstChat(raw: string | null): Msg[] {
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as Msg[];
+  } catch {
+    return [];
+  }
+}
+
 export default function Studio({ projectId }: { projectId?: string }) {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [projectName, setProjectName] = useState("پروژه بی‌نام");
+  const router = useRouter();
+  const dark = useHtmlIsDark();
+  const theme: "dark" | "light" = dark ? "dark" : "light";
+  const allProjects = useProjects();
+  const storedProject = projectId ? allProjects.find((p) => p.id === projectId) : undefined;
+  // A name typed in the header overrides the stored name for this visit.
+  const [nameOverride, setProjectName] = useState<string | null>(null);
+  const projectName = nameOverride ?? storedProject?.name ?? "پروژه بی‌نام";
   const [editingName, setEditingName] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -174,7 +193,10 @@ export default function Studio({ projectId }: { projectId?: string }) {
   const [references, setReferences] = useState<string[]>([]);
   const [refDraft, setRefDraft] = useState("");
   const [assistTab, setAssistTab] = useState<"main" | "side">("main");
-  const [mainChat, setMainChat] = useState<Msg[]>([]);
+  const [chatOverride, setMainChat] = useState<Msg[] | null>(null);
+  // The first exchange saved by the dashboard, shown until the user sends a message here.
+  const firstRaw = useLocal(`neroma-first-${projectId ?? ""}`);
+  const mainChat = chatOverride ?? parseFirstChat(firstRaw);
   const [sideChat, setSideChat] = useState<Msg[]>([]);
   const [mainDraft, setMainDraft] = useState("");
   const [sideDraft, setSideDraft] = useState("");
@@ -185,24 +207,6 @@ export default function Studio({ projectId }: { projectId?: string }) {
   const srcDoc = useMemo(() => buildPreview(files), [files]);
   const audit = useMemo(() => auditFiles(files), [files]);
   const issues = audit.findings.map((f) => ({ file: f.file, issue: f.message }));
-
-  useEffect(() => {
-    setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
-  }, []);
-
-  // Load the project's name and the first assistant exchange saved by the dashboard.
-  useEffect(() => {
-    if (!projectId) return;
-    try {
-      const raw = localStorage.getItem("neroma-projects");
-      const found = raw ? (JSON.parse(raw) as { id: string; name: string }[]).find((p) => p.id === projectId) : undefined;
-      if (found) setProjectName(found.name);
-      const first = localStorage.getItem(`neroma-first-${projectId}`);
-      if (first) setMainChat(JSON.parse(first) as Msg[]);
-    } catch {
-      // Corrupt or blocked storage: start with the defaults.
-    }
-  }, [projectId]);
 
   // Accept selections only from the preview iframe.
   useEffect(() => {
@@ -222,7 +226,6 @@ export default function Studio({ projectId }: { projectId?: string }) {
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function addLog(line: string) {
@@ -248,7 +251,6 @@ export default function Studio({ projectId }: { projectId?: string }) {
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
     document.documentElement.classList.toggle("dark", next === "dark");
     try {
       localStorage.setItem("neroma-theme", next);
@@ -267,12 +269,8 @@ export default function Studio({ projectId }: { projectId?: string }) {
   }
 
   function countMessage() {
-    try {
-      const n = Number(localStorage.getItem(MSG_KEY) ?? 0) || 0;
-      localStorage.setItem(MSG_KEY, String(n + 1));
-    } catch {
-      // Storage blocked: the counter simply does not move.
-    }
+    const n = Number(getLocal(MSG_KEY) ?? 0) || 0;
+    setLocal(MSG_KEY, String(n + 1));
   }
 
   async function ask(list: Msg[], context: string | undefined, apply: (m: Msg[]) => void) {
@@ -508,7 +506,7 @@ export default function Studio({ projectId }: { projectId?: string }) {
                   <IconBtn label={theme === "dark" ? "تم روشن" : "تم تیره"} onClick={toggleTheme}>
                     {theme === "dark" ? <IcSun /> : <IcMoon />}
                   </IconBtn>
-                  <IconBtn label="اتصال گیت‌هاب" onClick={() => { window.location.href = "/studio/connections"; }}>
+                  <IconBtn label="اتصال گیت‌هاب" onClick={() => router.push("/studio/connections")}>
                     <IcGithub />
                   </IconBtn>
                 </div>

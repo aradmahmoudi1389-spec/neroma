@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import NeromaLogo from "./NeromaLogo";
 import { IconClose, IconMenu, IconMoon, IconSun } from "./Icons";
+import { useHtmlIsDark } from "@/lib/client-state";
 
 const links = [
   { href: "/product", label: "امکانات" },
@@ -14,15 +15,10 @@ const links = [
 ];
 
 function ThemeToggle() {
-  const [dark, setDark] = useState(true);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
+  const dark = useHtmlIsDark();
 
   function toggle() {
     const next = !dark;
-    setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("neroma-theme", next ? "dark" : "light");

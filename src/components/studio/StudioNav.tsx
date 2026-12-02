@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { IcChat, IcGrid, IcLayers, IcPlug, IcReceipt, IcTicket } from "./ui";
+import { useLocal } from "@/lib/client-state";
 
 const MAIN = [
   { href: "/studio", label: "استودیو کدنویسی", icon: IcLayers },
@@ -18,15 +18,7 @@ export const MSG_KEY = "neroma-msg-count";
 /** Right sidebar: project card, main navigation, support and account pinned at the bottom. */
 export default function StudioNav() {
   const path = usePathname() ?? "";
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    try {
-      setCount(Number(localStorage.getItem(MSG_KEY) ?? 0) || 0);
-    } catch {
-      // Storage blocked: the counter stays at zero.
-    }
-  }, [path]);
+  const count = Number(useLocal(MSG_KEY) ?? 0) || 0;
 
   const isOn = (href: string) => (href === "/studio" ? path === "/studio" : path.startsWith(href));
 

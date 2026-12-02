@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { bundleFiles, loadProjects, type Project } from "@/lib/projects";
+import { useState } from "react";
+import { bundleFiles, useProjects } from "@/lib/projects";
 import { cleanExport } from "@/lib/inspect-tagger";
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -9,8 +9,9 @@ const APP_RE = /^[a-z0-9-]{3,30}$/;
 const ENV_NAMES = ["TARS_API_KEY", "AVALAI_API_KEY", "DATABASE_URL", "REDIS_URL", "ENCRYPTION_KEY", "JWT_SECRET"];
 
 export default function ConnectionsPage() {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState("");
+  const projects = useProjects();
+  const [projectPick, setProjectId] = useState("");
+  const projectId = projectPick || projects[0]?.id || "";
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("main");
   const [app, setApp] = useState("neroma");
@@ -19,12 +20,6 @@ export default function ConnectionsPage() {
   const [saved, setSaved] = useState(false);
   const [pushing, setPushing] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    const list = loadProjects();
-    setProjects(list);
-    if (list[0]) setProjectId(list[0].id);
-  }, []);
 
   const repoOk = REPO_RE.test(repo.trim());
   const appOk = APP_RE.test(app);

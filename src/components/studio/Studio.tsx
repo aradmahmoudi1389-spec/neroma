@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import Link from "next/link";
 import NeromaLogo from "@/components/NeromaLogo";
 import { IconCheck, IconDashboard, IconDot, IconShield, IconSpark, IconX } from "@/components/Icons";
-import { INITIAL_FILES, SKILLS, buildPreview, scanFiles, type Files, type Selected } from "@/lib/studio";
+import { INITIAL_FILES, SKILLS, buildPreview, type Files, type Selected } from "@/lib/studio";
+import { auditFiles } from "@/lib/security-audit";
 import { IcClip, IcFolder, IcGithub, IcInspect, IcMenu, IcMoon, IcSun, IcTerminal, IconBtn } from "./ui";
 import { MSG_KEY } from "./StudioNav";
 
@@ -182,7 +183,8 @@ export default function Studio({ projectId }: { projectId?: string }) {
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const srcDoc = useMemo(() => buildPreview(files), [files]);
-  const issues = useMemo(() => scanFiles(files), [files]);
+  const audit = useMemo(() => auditFiles(files), [files]);
+  const issues = audit.findings.map((f) => ({ file: f.file, issue: f.message }));
 
   useEffect(() => {
     setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
@@ -532,6 +534,8 @@ export default function Studio({ projectId }: { projectId?: string }) {
             {tab === "security" && (
               <div className="card">
                 <h3 className="col-title"><IconShield /> اسکن امنیتی سبک</h3>
+                <p className="small" style={{ marginBottom: 8 }}>امتیاز امنیتی: <strong className="num">{audit.score}</strong> از ۱۰۰</p>
+                {audit.findings.length > 0 && (<button type="button" className="btn btn-primary btn-sm" style={{ marginBottom: 12 }} onClick={() => { setAssistTab("main"); setMainDraft(["این موارد امنیتی را بررسی کن و اصلاح پیشنهاد بده:", ...audit.findings.map((f) => `- ${f.file}:${f.line} ${f.message}`)].join(String.fromCharCode(10))); }}>اصلاح خودکار با دستیار</button>)}
                 <p className="muted small" style={{ marginBottom: 12 }}>
                   با هر تغییر فایل خودکار بررسی می‌شود. این فقط بررسی ساده‌ی الگوها است و جای یک ممیزی کامل امنیتی را نمی‌گیرد.
                 </p>

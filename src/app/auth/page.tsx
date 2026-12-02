@@ -29,7 +29,7 @@ export default function Auth() {
     }
     setError("");
     // TODO: verify the code on the server before redirecting. Currently accepts any code.
-    router.push("/studio");
+    router.push("/dashboard");
   }
 
   return (

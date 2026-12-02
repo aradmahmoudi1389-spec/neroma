@@ -155,7 +155,7 @@ export function Chat({ messages, busy, draft, setDraft, onSend, onFile, placehol
   );
 }
 
-export default function Studio() {
+export default function Studio({ projectId }: { projectId?: string }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [projectName, setProjectName] = useState("پروژه بی‌نام");
   const [editingName, setEditingName] = useState(false);
@@ -187,6 +187,20 @@ export default function Studio() {
   useEffect(() => {
     setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
   }, []);
+
+  // Load the project's name and the first assistant exchange saved by the dashboard.
+  useEffect(() => {
+    if (!projectId) return;
+    try {
+      const raw = localStorage.getItem("neroma-projects");
+      const found = raw ? (JSON.parse(raw) as { id: string; name: string }[]).find((p) => p.id === projectId) : undefined;
+      if (found) setProjectName(found.name);
+      const first = localStorage.getItem(`neroma-first-${projectId}`);
+      if (first) setMainChat(JSON.parse(first) as Msg[]);
+    } catch {
+      // Corrupt or blocked storage: start with the defaults.
+    }
+  }, [projectId]);
 
   // Accept selections only from the preview iframe.
   useEffect(() => {
@@ -333,6 +347,9 @@ export default function Studio() {
     <div className={`studio ${theme === "light" ? "light-mode" : ""}`}>
       <header className="studio-top">
         <div className="top-start">
+          {projectId && (
+            <Link href="/dashboard" className="btn btn-ghost btn-sm" title="بازگشت به داشبورد">← داشبورد</Link>
+          )}
           <IconBtn label="جمع یا باز کردن منو" onClick={toggleNav}>
             <IcMenu />
           </IconBtn>

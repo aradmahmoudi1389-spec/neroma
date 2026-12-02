@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import NeromaLogo from "@/components/NeromaLogo";
-import { IconCheck, IconDashboard, IconDot, IconEdit, IconShield, IconSpark, IconX } from "@/components/Icons";
+import { IconCheck, IconDashboard, IconDot, IconShield, IconSpark, IconX } from "@/components/Icons";
 import { INITIAL_FILES, SKILLS, buildPreview, scanFiles, type Files, type Selected } from "@/lib/studio";
+import { IcClip, IcGithub, IcInspect, IcMoon, IcSun, IcTasks, IcTerminal, IconBtn } from "./ui";
 
-type Msg = { role: "user" | "assistant"; content: string };
+export type Msg = { role: "user" | "assistant"; content: string };
 type Session = { id: string; title: string; messages: Msg[] };
 type Kind = "studio" | "chat";
 type Tab = "preview" | "files" | "security" | "manage";
@@ -35,7 +36,7 @@ const CRM_DEMO = [
   { name: "نمونه ۳", status: "فعال", orders: 7 },
 ];
 
-async function askAI(payload: {
+export async function askAI(payload: {
   kind: Kind;
   model: string;
   skills: string[];
@@ -64,7 +65,7 @@ type ChatProps = {
   above?: ReactNode;
 };
 
-function Chat({ messages, busy, draft, setDraft, onSend, onFile, placeholder, empty, above }: ChatProps) {
+export function Chat({ messages, busy, draft, setDraft, onSend, onFile, placeholder, empty, above }: ChatProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -125,8 +126,8 @@ function Chat({ messages, busy, draft, setDraft, onSend, onFile, placeholder, em
         />
         <div className="prompt-actions">
           {onFile ? (
-            <label className="clip" title="پیوست فایل متنی">
-              +
+            <label className="clip" title="پیوست فایل متنی" aria-label="پیوست فایل">
+              <IcClip />
               <input type="file" hidden accept=".txt,.md,.js,.ts,.tsx,.json,.html,.css" onChange={pickFile} />
             </label>
           ) : (
@@ -156,6 +157,8 @@ export default function Studio() {
   const [logs, setLogs] = useState<string[]>(["پیش‌نمایش آماده است."]);
 
   const [skills, setSkills] = useState<string[]>([SKILLS[0]]);
+  const [references, setReferences] = useState<string[]>([]);
+  const [refDraft, setRefDraft] = useState("");
   const [assistTab, setAssistTab] = useState<"main" | "side">("main");
   const [mainChat, setMainChat] = useState<Msg[]>([]);
   const [sideChat, setSideChat] = useState<Msg[]>([]);
@@ -289,6 +292,13 @@ export default function Studio() {
   const fileNames = Object.keys(files);
   const current = files[activeFile] ?? "";
 
+  function addReference() {
+    const r = refDraft.trim().slice(0, 80);
+    if (!r || references.includes(r) || references.length >= 8) return;
+    setReferences((cur) => [...cur, r]);
+    setRefDraft("");
+  }
+
   const skillChips = (
     <div>
       <p className="label">مهارت‌های فعال</p>
@@ -305,6 +315,34 @@ export default function Studio() {
           </button>
         ))}
       </div>
+      <p className="label">رفرنس‌ها</p>
+      <div className="chips">
+        {references.map((r) => (
+          <button key={r} type="button" className="chip on" onClick={() => setReferences((cur) => cur.filter((x) => x !== r))} title="حذف رفرنس">
+            {r} ×
+          </button>
+        ))}
+      </div>
+      <form
+        className="inline-row"
+        style={{ marginTop: 8 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          addReference();
+        }}
+      >
+        <input
+          className="chat-input"
+          value={refDraft}
+          onChange={(e) => setRefDraft(e.target.value)}
+          placeholder="افزودن رفرنس (مثلاً: سایت کافه‌ی X)"
+          maxLength={80}
+          aria-label="افزودن رفرنس"
+        />
+        <button type="submit" className="btn btn-ghost btn-sm" disabled={!refDraft.trim()}>
+          افزودن
+        </button>
+      </form>
     </div>
   );
 
@@ -348,9 +386,15 @@ export default function Studio() {
 
         <div className="top-end">
           <span className="credit">موجودی اعتبار: <span className="num">۰</span></span>
-          <button type="button" className="icon-btn" onClick={toggleTheme} aria-label="تغییر تم">
-            {theme === "dark" ? "☀" : "☾"}
-          </button>
+          <IconBtn label="کارهای در پس‌زمینه" badge={busy}>
+            <IcTasks />
+          </IconBtn>
+          <IconBtn label="اتصال گیت‌هاب و سرور" onClick={() => (window.location.href = "/studio/connections")}>
+            <IcGithub />
+          </IconBtn>
+          <IconBtn label={theme === "dark" ? "تم روشن" : "تم تیره"} onClick={toggleTheme}>
+            {theme === "dark" ? <IcSun /> : <IcMoon />}
+          </IconBtn>
           <button type="button" className="btn btn-primary btn-sm" onClick={publish}>
             انتشار
           </button>
@@ -465,13 +509,12 @@ export default function Studio() {
                 ))}
               </div>
               <div className="canvas-actions">
-                <label className="toggle">
-                  <input type="checkbox" checked={inspect} onChange={(e) => toggleInspect(e.target.checked)} />
-                  <IconEdit /> ویرایش کلیکی / Visual Inspect
-                </label>
-                <button type="button" className={`tab ${terminal ? "on" : ""}`} onClick={() => setTerminal((v) => !v)}>
-                  ترمینال
-                </button>
+                <IconBtn label="ویرایش کلیکی (Visual Inspect)" active={inspect} onClick={() => toggleInspect(!inspect)}>
+                  <IcInspect />
+                </IconBtn>
+                <IconBtn label="ترمینال و کنسول" active={terminal} onClick={() => setTerminal((v) => !v)}>
+                  <IcTerminal />
+                </IconBtn>
               </div>
             </div>
 

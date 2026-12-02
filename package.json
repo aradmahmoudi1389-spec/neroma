@@ -4,12 +4,17 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/copy-static.mjs",
+    "build": "prisma generate && next build && node scripts/copy-static.mjs",
     "start": "node scripts/start.mjs",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test tests/auth-and-validation.test.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:validate": "prisma validate"
   },
   "dependencies": {
+    "@prisma/client": "6.19.3",
     "next": "16.4.6",
+    "prisma": "6.19.3",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

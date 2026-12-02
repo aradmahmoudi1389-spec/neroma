@@ -1,0 +1,163 @@
+// Neroma database schema. Secrets are never stored in plain text:
+// OTP codes and session tokens are stored as SHA-256 / HMAC hashes only.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Space {
+  general
+  build
+  crm
+}
+
+enum Role {
+  owner
+  editor
+  viewer
+}
+
+enum ChatMode {
+  studio
+  chat
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+model User {
+  id            String          @id @default(cuid())
+  phone         String          @unique @db.VarChar(11)
+  name          String?         @db.VarChar(60)
+  createdAt     DateTime        @default(now())
+  lastLoginAt   DateTime?
+  sessions      Session[]
+  projects      Project[]
+  memberships   ProjectMember[]
+  conversations Conversation[]
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String    @db.VarChar(11)
+  codeHash   String    @db.VarChar(64)
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Project {
+  id            String           @id @default(cuid())
+  ownerId       String
+  owner         User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name          String           @db.VarChar(60)
+  space         Space            @default(build)
+  localId       String?          @db.VarChar(64)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+  files         ProjectFile[]
+  versions      ProjectVersion[]
+  members       ProjectMember[]
+  conversations Conversation[]
+
+  @@unique([ownerId, localId])
+  @@index([ownerId, updatedAt])
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role
+  createdAt DateTime @default(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectFile {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  path      String   @db.VarChar(200)
+  content   String   @db.Text
+  sizeBytes Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, path])
+}
+
+model ProjectVersion {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number      Int
+  createdById String
+  label       String?  @db.VarChar(120)
+  snapshot    Json
+  createdAt   DateTime @default(now())
+
+  @@unique([projectId, number])
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  mode      ChatMode
+  localId   String?   @db.VarChar(64)
+  title     String    @db.VarChar(80)
+  model     String    @db.VarChar(60)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  messages  Message[]
+
+  @@unique([userId, localId])
+  @@index([userId, updatedAt])
+  @@index([projectId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String       @db.Text
+  model          String?      @db.VarChar(60)
+  tokensIn       Int?
+  tokensOut      Int?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}

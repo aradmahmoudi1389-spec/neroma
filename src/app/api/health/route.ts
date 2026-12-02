@@ -1,28 +1,38 @@
 import { NextResponse } from "next/server";
+import { db, databaseConfigured } from "@/lib/db";
+import { smsConfigured } from "@/lib/sms";
 
 export const runtime = "nodejs";
 
-/**
- * Reports presence of key environment variables and whether a database is
- * configured. No credentials or values are ever returned, only booleans.
- */
+const DB_TIMEOUT_MS = 3000;
+
+async function checkDatabase(): Promise<{ configured: boolean; connected: boolean; note: string }> {
+  if (!databaseConfigured()) return { configured: false, connected: false, note: "DATABASE_URL تنظیم نشده است." };
+  try {
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), DB_TIMEOUT_MS));
+    await Promise.race([db.$queryRaw`SELECT 1`, timeout]);
+    return { configured: true, connected: true, note: "اتصال به دیتابیس برقرار است." };
+  } catch {
+    // Only a generic reason: never the URL or driver message.
+    return { configured: true, connected: false, note: "اتصال به دیتابیس برقرار نشد." };
+  }
+}
+
+/** Reports presence of required settings (booleans only) and a live database check. Never returns values. */
 export async function GET() {
   const checks = {
     TARS_API_KEY: !!process.env.TARS_API_KEY,
     AVALAI_API_KEY: !!process.env.AVALAI_API_KEY,
     JWT_SECRET: !!process.env.JWT_SECRET,
     ENCRYPTION_KEY: !!process.env.ENCRYPTION_KEY,
-    DATABASE_URL: !!process.env.DATABASE_URL,
+    OTP_SECRET: !!process.env.OTP_SECRET && process.env.OTP_SECRET.length >= 32,
+    DATABASE_URL: databaseConfigured(),
+    SMS_PROVIDER: smsConfigured(),
   };
+  const database = await checkDatabase();
 
-  // No Prisma client/schema exists in this project yet, so the database check
-  // only confirms a connection string is present — it does not open a connection.
-  const database = checks.DATABASE_URL
-    ? { configured: true, connected: null as boolean | null, note: "DATABASE_URL is set, but no Prisma client is wired up yet to verify a live connection." }
-    : { configured: false, connected: false, note: "DATABASE_URL is not set." };
-
-  const ok = checks.TARS_API_KEY && checks.JWT_SECRET && checks.ENCRYPTION_KEY;
-
+  // Launch-blocking items: the app cannot store data or sign users in without these.
+  const ok = database.connected && checks.OTP_SECRET && checks.ENCRYPTION_KEY && checks.TARS_API_KEY;
   return NextResponse.json(
     { ok, checks, database, time: new Date().toISOString() },
     { status: ok ? 200 : 503 },

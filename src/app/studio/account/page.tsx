@@ -1,44 +1,30 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import Link from "next/link";
-
-type Ticket = { id: string; subject: string; status: string };
+import { useState, type FormEvent } from "react";
 
 export default function AccountPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [profileSaved, setProfileSaved] = useState(false);
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [saved, setSaved] = useState(false);
 
-  function saveProfile(e: FormEvent<HTMLFormElement>) {
+  function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // Not sent anywhere yet; this only confirms the form.
-    setProfileSaved(true);
-  }
-
-  function sendTicket(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const s = subject.trim();
-    if (!s || !body.trim()) return;
-    setTickets((t) => [{ id: `T-${t.length + 1}`, subject: s, status: "در انتظار پاسخ" }, ...t]);
-    setSubject("");
-    setBody("");
+    // Not sent anywhere yet; this only confirms the form on this page.
+    setSaved(true);
   }
 
   return (
     <div className="page">
       <div>
-        <h1 className="page-title">حساب کاربری و پشتیبانی</h1>
-        <p className="page-sub">اطلاعات حسابت، پلن فعال و تیکت‌های پشتیبانی.</p>
+        <h1 className="page-title">حساب کاربری</h1>
+        <p className="page-sub">اطلاعات حساب و پلن فعال خودت را این‌جا می‌بینی. برای مشکلات، از بخش پشتیبانی استفاده کن.</p>
       </div>
 
       <div className="grid2" style={{ alignItems: "start" }}>
         <section className="panel">
           <h2>اطلاعات حساب</h2>
-          <form onSubmit={saveProfile} style={{ display: "grid", gap: 12 }}>
+          <form onSubmit={save} style={{ display: "grid", gap: 12 }}>
             <label className="field">
               نام
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
@@ -49,7 +35,7 @@ export default function AccountPage() {
             </label>
             <div className="inline-row">
               <button type="submit" className="btn btn-primary btn-sm">ذخیره</button>
-              {profileSaved && <span className="ok-text small">ذخیره شد (فعلاً فقط روی این صفحه).</span>}
+              {saved && <span className="ok-text small">ذخیره شد (فعلاً فقط روی این صفحه).</span>}
             </div>
           </form>
         </section>
@@ -64,35 +50,6 @@ export default function AccountPage() {
           </div>
         </section>
       </div>
-
-      <section className="panel">
-        <h2>ارسال تیکت پشتیبانی</h2>
-        <form onSubmit={sendTicket} style={{ display: "grid", gap: 12 }}>
-          <label className="field">
-            موضوع
-            <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={100} />
-          </label>
-          <label className="field">
-            پیام
-            <textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} />
-          </label>
-          <div>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!subject.trim() || !body.trim()}>ارسال تیکت</button>
-          </div>
-        </form>
-
-        <h2 style={{ marginTop: 22 }}>تیکت‌های من</h2>
-        {tickets.length === 0 ? (
-          <p className="muted small">تیکتی ثبت نشده است.</p>
-        ) : (
-          <ul className="kv">
-            {tickets.map((t) => (
-              <li key={t.id}><span>{t.id} · {t.subject}</span><span>{t.status}</span></li>
-            ))}
-          </ul>
-        )}
-        <p className="hint" style={{ marginTop: 10 }}>تیکت‌ها فعلاً فقط روی این صفحه نمایش داده می‌شوند و به تیم پشتیبانی ارسال نشده‌اند.</p>
-      </section>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export default function Header() {
   return (
     <header className="site-header">
       <div className="container nav-inner">
-        <Link href="/" className="brand">
+        <Link href="/home" className="brand">
           <NeromaLogo size={40} />
           <span>نروما</span>
         </Link>

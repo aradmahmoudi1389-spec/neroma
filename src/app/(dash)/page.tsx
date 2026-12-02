@@ -170,7 +170,7 @@ export default function DashboardPage() {
             {projects.map((p) => (
               <li key={p.id} className="recent-row">
                 <div className="recent-info">
-                  <span className="recent-name">{p.name}</span>
+                  <Link href={`/studio/${p.id}`} className="recent-name">{p.name}</Link>
                   <span className="muted small">{spaceLabel(p.space)} · {new Date(p.updated).toLocaleDateString("fa-IR")}</span>
                 </div>
                 <div className="inline-row">

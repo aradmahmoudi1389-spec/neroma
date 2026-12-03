@@ -254,7 +254,10 @@ test("files and versions: save, read, unchanged no-op, and restore through HTTP"
   assert.equal((read.json as { files: Record<string, string> }).files["a.txt"], "1");
 
   const same = await http("PUT", `/api/projects/${id}/files`, { cookie, body: { files: { "a.txt": "1" } } });
-  assert.deepEqual(same.json, { changed: false, version: null });
+  const sameBody = same.json as { changed: boolean; version: unknown; revision: unknown };
+  assert.equal(sameBody.changed, false, "identical content is not saved");
+  assert.equal(sameBody.version, null, "identical content writes no version");
+  assert.equal(typeof sameBody.revision, "string", "the current revision is returned for the next save");
 
   const changed = await http("PUT", `/api/projects/${id}/files`, { cookie, body: { files: { "a.txt": "2" }, label: "edit" } });
   assert.equal((changed.json as { changed: boolean }).changed, true);
@@ -536,11 +539,15 @@ test("chat: expired session -> 401 (not a provider call)", async () => {
   assert.notEqual(r.status, 502, "expired session must not reach the provider stage");
 });
 
-test("chat: valid session passes the gate and reaches the provider stage (no keys in test env -> 502)", async () => {
+// Run with NEROMA_DISABLE_PROVIDER_CALLS=true (kill-switch variant) the route stops at 503 before any provider stage.
+const KILL_SWITCH = process.env.NEROMA_DISABLE_PROVIDER_CALLS === "true";
+const PROVIDER_STAGE_STATUS = KILL_SWITCH ? 503 : 502;
+
+test("chat: valid session passes the gate and reaches the provider stage (no keys -> 502; kill switch -> 503)", async () => {
   const { cookie } = await login(PHONE_A);
   const r = await http("POST", "/api/chat", { cookie, body: { messages: [{ role: "user", content: "hi" }] } });
-  assert.equal(r.status, 502, "with no provider keys the route must fail at the provider stage");
-  assert.equal((r.json as { error: string }).error, "provider_unavailable");
+  assert.equal(r.status, PROVIDER_STAGE_STATUS, "the route must stop at the provider stage");
+  if (!KILL_SWITCH) assert.equal((r.json as { error: string }).error, "provider_unavailable");
   assert.ok(!JSON.stringify(r.json).includes("TARS") && !JSON.stringify(r.json).includes("AVALAI"), "no provider details in the response");
 });
 
@@ -553,7 +560,7 @@ test("chat: rate limit allows 20 per minute per user and returns 429 with Retry-
     statuses.push(r.status);
     last = r.res;
   }
-  assert.equal(statuses.slice(0, 20).filter((s) => s === 502).length, 20, `first 20 must reach the provider stage, got ${statuses.join(",")}`);
+  assert.equal(statuses.slice(0, 20).filter((s) => s === PROVIDER_STAGE_STATUS).length, 20, `first 20 must reach the provider stage, got ${statuses.join(",")}`);
   assert.equal(statuses[20], 429, "the 21st request in the window must be rate-limited");
   assert.ok(last?.headers.get("retry-after"), "429 must include Retry-After");
 });

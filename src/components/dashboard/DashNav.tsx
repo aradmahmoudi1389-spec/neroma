@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import NeromaLogo from "@/components/NeromaLogo";
 import { IcChat, IcGrid, IcLayers, IcPlug, IcReceipt, IcTicket, IcFolder, IconBtn } from "@/components/studio/ui";
-import { createProject, useProjects } from "@/lib/projects";
 import { useHtmlIsDark } from "@/lib/client-state";
+import { INITIAL_FILES } from "@/lib/studio";
+import { useSession, signOut } from "@/lib/session-client";
+import { createServerProject, useServerProjects } from "@/lib/server-projects";
 
 function Bell() {
   return (
@@ -48,7 +51,8 @@ export default function DashNav() {
   const path = usePathname() ?? "";
   const router = useRouter();
   const dark = useHtmlIsDark();
-  const projects = useProjects();
+  const session = useSession();
+  const projects = useServerProjects().projects;
   const spaceNames = Array.from(new Set(projects.map((p) => (p.space === "build" ? "ساخت سایت" : p.space === "crm" ? "CRM" : "عمومی"))));
 
   function toggleTheme() {
@@ -61,10 +65,31 @@ export default function DashNav() {
     }
   }
 
-  function newProject() {
-    const p = createProject("پروژه جدید", "build");
-    router.push(`/studio/${p.id}`);
+  const [creating, setCreating] = useState(false);
+  const [navError, setNavError] = useState("");
+
+  async function newProject() {
+    if (creating) return;
+    setCreating(true);
+    setNavError("");
+    const r = await createServerProject({ name: "پروژه جدید", space: "build", files: INITIAL_FILES });
+    setCreating(false);
+    if (r.ok) router.push(`/studio/${r.data.id}`);
+    else setNavError(r.message);
   }
+
+  async function logout() {
+    const ok = await signOut();
+    if (ok) {
+      router.replace("/auth");
+    } else {
+      setNavError("خروج انجام نشد. اتصال را بررسی کن و دوباره تلاش کن.");
+    }
+  }
+
+  const accountName = session.state.status === "authenticated"
+    ? session.state.user.name ?? session.state.user.phone
+    : "حساب من";
 
   const isOn = (href: string) => href === "/dashboard" ? path === "/dashboard" : path === href || path.startsWith(href);
 
@@ -90,9 +115,10 @@ export default function DashNav() {
         </div>
       </div>
 
-      <button type="button" className="btn btn-primary btn-block new-btn" onClick={newProject}>
-        + پروژه جدید
+      <button type="button" className="btn btn-primary btn-block new-btn" onClick={() => void newProject()} disabled={creating}>
+        {creating ? "در حال ساخت…" : "+ پروژه جدید"}
       </button>
+      {navError && <p role="alert" className="field-error small">{navError}</p>}
 
       <nav>
         <ul>{MAIN.map(item)}</ul>
@@ -108,10 +134,11 @@ export default function DashNav() {
         <Link href="/studio/account" className={`acct ${isOn("/studio/account") ? "on" : ""}`} title="حساب کاربری">
           <span className="avatar" aria-hidden="true">ن</span>
           <span className="acct-txt">
-            <strong>کاربر نروما</strong>
+            <strong>{accountName}</strong>
             <span className="plan-badge">شروع رایگان</span>
           </span>
         </Link>
+        <button type="button" className="btn btn-ghost btn-sm btn-block" onClick={() => void logout()}>خروج از حساب</button>
       </div>
     </aside>
   );

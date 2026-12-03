@@ -7,7 +7,8 @@
     "build": "prisma generate && next build && node scripts/copy-static.mjs",
     "start": "node scripts/start.mjs",
     "lint": "eslint",
-    "test": "node --test tests/auth-and-validation.test.ts tests/sms-farazsms.test.ts tests/ai-gate.test.ts",
+    "test": "node --test tests/auth-and-validation.test.ts tests/sms-farazsms.test.ts tests/ai-gate.test.ts tests/ai-cost.test.ts tests/http-body.test.ts tests/editor-sync.test.ts tests/usage-credits-proposal.test.ts",
+    "test:integration": "tsx --test tests/integration/*.test.ts",
     "db:migrate": "prisma migrate deploy",
     "db:validate": "prisma validate"
   },
@@ -29,5 +30,9 @@
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "deepmerge-ts": "8.0.2"
   }
 }

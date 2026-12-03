@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
-import Studio from "@/components/studio/Studio";
-import "./studio.css";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "استودیو | نروما" };
-
+/** The studio always works on one project. Projects are chosen from the dashboard. */
 export default function StudioPage() {
-  return <Studio />;
+  redirect("/dashboard");
 }

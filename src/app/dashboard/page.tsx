@@ -5,9 +5,20 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import NeromaLogo from "@/components/NeromaLogo";
 import { askAI, type Msg } from "@/components/studio/Studio";
-import { SKILLS } from "@/lib/studio";
-import { useIsClient } from "@/lib/client-state";
-import { bundleFiles, createProject, deleteProject, useProjects, type Project, type Space } from "@/lib/projects";
+import { apiRequest } from "@/lib/api-client";
+import { cleanExport } from "@/lib/inspect-tagger";
+import { useIsClient, useLocal, setLocal } from "@/lib/client-state";
+import { parseProjects } from "@/lib/projects";
+import { INITIAL_FILES, SKILLS } from "@/lib/studio";
+import { useSession } from "@/lib/session-client";
+import {
+  createServerProject,
+  deleteServerProject,
+  importLocalProjects,
+  useServerProjects,
+  type ProjectItem,
+  type Space,
+} from "@/lib/server-projects";
 
 const MODELS = [
   { id: "claude-haiku-5-5", label: "Claude", ready: true },
@@ -34,8 +45,16 @@ function spaceLabel(s: Space) {
   return s === "build" ? "ساخت سایت و کدنویسی" : s === "crm" ? "مدیریت و CRM" : "عمومی (چت)";
 }
 
-function download(p: Project) {
-  const blob = new Blob([bundleFiles(p)], { type: "application/json" });
+/** Downloads the project's files as JSON. Files are read from the server at the moment of the click. */
+async function download(p: ProjectItem, setErr: (m: string) => void) {
+  const r = await apiRequest<{ files: Record<string, string> }>(`/api/projects/${encodeURIComponent(p.id)}`);
+  if (!r.ok) {
+    setErr(r.message);
+    return;
+  }
+  const clean: Record<string, string> = {};
+  for (const [name, code] of Object.entries(r.data.files)) clean[name] = cleanExport(code);
+  const blob = new Blob([JSON.stringify({ name: p.name, files: clean }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -47,8 +66,19 @@ function download(p: Project) {
 export default function DashboardPage() {
   const router = useRouter();
   const isClient = useIsClient();
-  const projects = useProjects();
+  const session = useSession();
+  const userId = session.state.status === "authenticated" ? session.state.user.id : null;
+  const list = useServerProjects();
+  const projects = list.projects;
   const hello = isClient ? greeting() : "";
+
+  // Projects saved in this browser before accounts existed. Offered once per account; never copied automatically.
+  const importKey = userId ? `neroma-imported-v1:${userId}` : "neroma-imported-none";
+  const importFlag = useLocal(importKey);
+  const localCount = parseProjects(useLocal("neroma-projects")).length;
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState("");
+
   const [prompt, setPrompt] = useState("");
   const [space, setSpace] = useState<Space>("build");
   const [model, setModel] = useState(MODELS[0].id);
@@ -80,24 +110,55 @@ export default function DashboardPage() {
       return;
     }
 
-    // Build mode: create the project, then ask the model for a first plan.
-    const p = createProject(text, "build");
+    // Build mode: create the project on the server first, then ask the model for a first reply.
     setBusy(true);
+    const created = await createServerProject({ name: text.slice(0, 40), space: "build", files: INITIAL_FILES });
+    if (!created.ok) {
+      setBusy(false);
+      setErr(created.message);
+      return;
+    }
+    const id = created.data.id;
     try {
       const first: Msg[] = [{ role: "user", content: text }];
       const reply = await askAI({ kind: "studio", model, skills, messages: first });
       try {
-        localStorage.setItem(`neroma-first-${p.id}`, JSON.stringify([...first, { role: "assistant", content: reply }]));
+        localStorage.setItem(`neroma-first-${id}`, JSON.stringify([...first, { role: "assistant", content: reply }]));
       } catch {
         // Storage blocked; the project still opens without the first reply.
       }
+      router.push(`/studio/${id}`);
     } catch (ex) {
-      setErr(ex instanceof Error ? ex.message : "خطای نامشخص");
+      // The project exists; only the first reply failed. Stay here and say so.
+      setErr(`پروژه ساخته شد، اما پاسخ اولیه‌ی دستیار دریافت نشد: ${ex instanceof Error ? ex.message : "خطای نامشخص"}. پروژه را از فهرست زیر باز کن.`);
+      list.reload();
     } finally {
       setBusy(false);
-      router.push(`/studio/${p.id}`);
     }
   }
+
+  async function removeProject(p: ProjectItem) {
+    if (!confirm(`پروژه‌ی «${p.name}» از حساب تو حذف شود؟`)) return;
+    const r = await deleteServerProject(p.id);
+    if (r.ok) list.reload();
+    else setErr(r.message);
+  }
+
+  async function runImport() {
+    setImporting(true);
+    setImportMsg("");
+    const result = await importLocalProjects();
+    setImporting(false);
+    if (result.failed.length === 0 && userId) setLocal(importKey, "1");
+    setImportMsg(
+      result.failed.length === 0
+        ? `${result.imported} پروژه به حساب تو منتقل شد. نسخه‌ی مرورگر دست‌نخورده مانده است.`
+        : `${result.imported} پروژه منتقل شد. منتقل نشدند: ${result.failed.map((f) => `«${f.name}»`).join("، ")}. ${result.failed[0].reason}`,
+    );
+    list.reload();
+  }
+
+  const showImport = localCount > 0 && importFlag !== "1" && userId !== null;
 
   return (
     <div className="page dash">
@@ -105,6 +166,19 @@ export default function DashboardPage() {
         <NeromaLogo size={56} />
         <h1 className="dash-hello">{hello || "خوش آمدی"}</h1>
       </div>
+
+      {showImport && (
+        <div className="panel plan-card" role="region" aria-label="انتقال پروژه‌های مرورگر">
+          <div>
+            <p className="small">{localCount} پروژه در این مرورگر پیدا شد که هنوز به حساب تو منتقل نشده است.</p>
+            <p className="muted small">پروژه‌ها کپی می‌شوند؛ نسخه‌ی مرورگر حذف نمی‌شود.</p>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void runImport()} disabled={importing}>
+            {importing ? "در حال انتقال…" : "انتقال به حساب من"}
+          </button>
+        </div>
+      )}
+      {importMsg && <p role="status" className="muted small">{importMsg}</p>}
 
       <form onSubmit={submit} className="dash-prompt">
         <textarea
@@ -160,20 +234,29 @@ export default function DashboardPage() {
 
       <section>
         <h2 className="section-title">پروژه‌های اخیر</h2>
-        {projects.length === 0 ? (
+        {list.status === "loading" && <p className="muted small" role="status">در حال بارگذاری پروژه‌ها…</p>}
+        {list.status === "error" && (
+          <p className="field-error small" role="alert">
+            {list.message} <button type="button" className="btn btn-ghost btn-sm" onClick={list.reload}>تلاش دوباره</button>
+          </p>
+        )}
+        {list.status === "ready" && projects.length === 0 && (
           <p className="muted small">هنوز پروژه‌ای نساخته‌ای. از کادر بالا شروع کن.</p>
-        ) : (
+        )}
+        {projects.length > 0 && (
           <ul className="recent">
             {projects.map((p) => (
               <li key={p.id} className="recent-row">
                 <div className="recent-info">
                   <Link href={`/studio/${p.id}`} className="recent-name">{p.name}</Link>
-                  <span className="muted small">{spaceLabel(p.space)} · {new Date(p.updated).toLocaleDateString("fa-IR")}</span>
+                  <span className="muted small">{spaceLabel(p.space)} · {new Date(p.updatedAt).toLocaleDateString("fa-IR")}</span>
                 </div>
                 <div className="inline-row">
                   <Link href={`/studio/${p.id}`} className="btn btn-primary btn-sm">باز کردن</Link>
-                  <button type="button" className="icon-btn" aria-label="دانلود سورس‌کد" title="دانلود سورس‌کد" onClick={() => download(p)}>⤓</button>
-                  <button type="button" className="icon-btn" aria-label="حذف پروژه" title="حذف پروژه" onClick={() => { if (confirm("این پروژه از این مرورگر حذف شود؟")) deleteProject(p.id); }}>✕</button>
+                  <button type="button" className="icon-btn" aria-label="دانلود سورس‌کد" title="دانلود سورس‌کد" onClick={() => void download(p, setErr)}>⤓</button>
+                  {p.role === "owner" && (
+                    <button type="button" className="icon-btn" aria-label="حذف پروژه" title="حذف پروژه" onClick={() => void removeProject(p)}>✕</button>
+                  )}
                 </div>
               </li>
             ))}

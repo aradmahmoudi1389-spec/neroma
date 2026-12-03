@@ -157,7 +157,9 @@ test("files: save, change, delete, and version history", async () => {
   createdProjectIds.push(p.id);
 
   const unchanged = await store.saveFiles(p.id, owner.id, { "a.txt": "1" });
-  assert.deepEqual(unchanged, { changed: false, version: null }, "same content must not create a version");
+  assert.equal(typeof unchanged === "object" && unchanged.changed, false, "same content must not be saved");
+  assert.equal(typeof unchanged === "object" && unchanged.version, null, "same content must not create a version");
+  assert.equal(typeof unchanged === "object" && typeof unchanged.revision, "string", "the current revision is returned for the next save");
 
   const changed = await store.saveFiles(p.id, owner.id, { "a.txt": "2", "b.txt": "x" }, "edit");
   assert.equal(typeof changed === "object" && changed.changed, true);

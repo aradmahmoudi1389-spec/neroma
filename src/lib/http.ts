@@ -10,15 +10,7 @@ export function ok<T>(data: T, status = 200) {
   return NextResponse.json(data, { status });
 }
 
-/** Reads a JSON object body. Returns null for invalid JSON or non-object bodies. */
-export async function readBody(req: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const data = (await req.json()) as unknown;
-    return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
+export { readBody, DEFAULT_BODY_BYTES } from "@/lib/request-body";
 
 export const badRequest = (message: string) => NextResponse.json({ error: "bad_request", message }, { status: 400 });
 export const notFound = () => NextResponse.json({ error: "not_found", message: "موردی پیدا نشد." }, { status: 404 });

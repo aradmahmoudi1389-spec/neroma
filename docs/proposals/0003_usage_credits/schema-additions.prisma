@@ -1,0 +1,84 @@
+// PROPOSAL ONLY. NOT APPLIED to prisma/schema.prisma. Review together with migration.sql.
+// Blocks to append to prisma/schema.prisma, plus back-relation lines to add to the existing models.
+// Matches docs/DATABASE_CHANGE_PROPOSAL.md Phase 1, with the relations the SQL needs made explicit.
+
+// ---- add to model User ----
+//   usageRecords  UsageRecord[]
+//   creditAccount CreditAccount?
+//   creditLedger  CreditLedger[]
+
+// ---- add to model Project ----
+//   usageRecords  UsageRecord[]
+
+enum UsageStatus {
+  reserved
+  settled
+  released
+  failed
+}
+
+/// One row per provider call attempt. Created as "reserved" before the call, then settled or released.
+model UsageRecord {
+  id                   String      @id @default(cuid())
+  userId               String
+  user                 User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  projectId            String?
+  project              Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  runId                String?
+  reservationKey       String      @unique @db.VarChar(120)
+  provider             String      @db.VarChar(20)
+  model                String      @db.VarChar(60)
+  status               UsageStatus @default(reserved)
+  estimatedInputTokens Int
+  estimatedCredits     Int
+  inputTokens          Int?
+  outputTokens         Int?
+  providerCostMicros   Int?
+  createdAt            DateTime    @default(now())
+  settledAt            DateTime?
+  ledger               CreditLedger[]
+
+  @@index([userId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// One balance per user. Never negative (CHECK in migration.sql).
+model CreditAccount {
+  id        String         @id @default(cuid())
+  userId    String         @unique
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance   Int            @default(0)
+  updatedAt DateTime       @updatedAt
+  ledger    CreditLedger[]
+}
+
+enum LedgerKind {
+  grant_subscription
+  grant_purchase
+  reserve
+  settle
+  release
+  refund
+  adjustment
+}
+
+/// Append-only history. Every balance change is one row. referenceKey makes each write idempotent.
+model CreditLedger {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  accountId    String
+  account      CreditAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  kind         LedgerKind
+  amount       Int
+  balanceAfter Int
+  referenceKey String        @unique @db.VarChar(120)
+  usageId      String?
+  usage        UsageRecord?  @relation(fields: [usageId], references: [id], onDelete: Restrict)
+  expiresAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, kind, expiresAt])
+}

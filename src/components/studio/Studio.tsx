@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import NeromaLogo from "@/components/NeromaLogo";
 import { IconCheck, IconDashboard, IconDot, IconShield, IconSpark, IconX } from "@/components/Icons";
-import { INITIAL_FILES, SKILLS, buildPreview, type Files, type Selected } from "@/lib/studio";
+import { SKILLS, buildPreview, type Files, type Selected } from "@/lib/studio";
 import { auditFiles } from "@/lib/security-audit";
 import { getLocal, setLocal, useHtmlIsDark, useLocal } from "@/lib/client-state";
-import { useProjects } from "@/lib/projects";
+import { useDocumentSync } from "@/lib/use-document-sync";
+import { listVersions, renameServerProject, restoreServerVersion, type VersionItem } from "@/lib/server-projects";
+import type { DocState, SyncStatus } from "@/lib/document-sync";
 import { IcClip, IcFolder, IcGithub, IcInspect, IcMenu, IcMoon, IcSun, IcTerminal, IconBtn } from "./ui";
 import { MSG_KEY } from "./StudioNav";
 
@@ -65,8 +67,8 @@ export async function askAI(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = (await res.json()) as { reply?: string; error?: string };
-  if (!res.ok || !data.reply) throw new Error(data.error ?? "خطای نامشخص");
+  const data = (await res.json()) as { reply?: string; error?: string; message?: string };
+  if (!res.ok || !data.reply) throw new Error(data.message ?? data.error ?? "خطای نامشخص");
   return data.reply;
 }
 
@@ -169,19 +171,137 @@ function parseFirstChat(raw: string | null): Msg[] {
   }
 }
 
-export default function Studio({ projectId }: { projectId?: string }) {
+const STATUS_TEXT: Record<SyncStatus, string> = {
+  loading: "",
+  idle: "",
+  dirty: "تغییرات ذخیره‌نشده",
+  saving: "در حال ذخیره…",
+  retrying: "تلاش دوباره برای ذخیره…",
+  saved: "ذخیره شد",
+  offline: "آفلاین — پس از اتصال ذخیره می‌شود",
+  conflict: "تغییرات همزمان",
+  error: "ذخیره نشد",
+  missing: "",
+  load_error: "",
+};
+
+/** Save status next to the project name, with the actions each failure needs. */
+function SaveStatusBadge({
+  doc,
+  onRetry,
+  onReload,
+  onOverwrite,
+}: {
+  doc: DocState;
+  onRetry: () => void;
+  onReload: () => void;
+  onOverwrite: () => void;
+}) {
+  const text = STATUS_TEXT[doc.status];
+  return (
+    <span className="save-status" role="status" aria-live="polite" data-status={doc.status} style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      {text && <span className="muted small">{text}</span>}
+      {(doc.status === "error" || doc.status === "offline") && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onRetry}>تلاش دوباره</button>
+      )}
+      {doc.status === "conflict" && (
+        <>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onReload}>بارگذاری نسخه‌ی سرور</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOverwrite}>نوشتن تغییرات من</button>
+        </>
+      )}
+      {(doc.status === "error" || doc.status === "offline" || doc.status === "conflict") && doc.message && (
+        <span className="field-error small">{doc.message}</span>
+      )}
+    </span>
+  );
+}
+
+/** Version history for the manage tab. Restoring creates a new version; older ones stay. */
+function VersionsCard({
+  projectId,
+  unsaved,
+  onRestored,
+}: {
+  projectId: string;
+  unsaved: boolean;
+  onRestored: () => void;
+}) {
+  const [items, setItems] = useState<VersionItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    listVersions(projectId).then((r) => {
+      if (!alive) return;
+      if (r.ok) {
+        setItems(r.data.versions);
+        setError("");
+      } else {
+        setError(r.message);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [projectId, attempt]);
+
+  async function restore(number: number) {
+    if (unsaved) {
+      setError("ابتدا تغییرات را ذخیره کن، سپس نسخه را بازگردان.");
+      return;
+    }
+    if (!window.confirm(`به نسخه‌ی ${number} برگردیم؟ نسخه‌ی فعلی در تاریخچه می‌ماند.`)) return;
+    setBusy(true);
+    const r = await restoreServerVersion(projectId, number);
+    setBusy(false);
+    if (r.ok) {
+      onRestored();
+      setAttempt((n) => n + 1);
+    } else {
+      setError(r.message);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h3 className="col-title"><IconSpark /> نسخه‌ها</h3>
+      {error && <p role="alert" className="field-error small">{error}</p>}
+      {items === null && !error && <p className="muted small">در حال بارگذاری…</p>}
+      {items !== null && items.length === 0 && <p className="muted small">هنوز نسخه‌ای ثبت نشده است.</p>}
+      {items !== null && items.length > 0 && (
+        <ul className="kv">
+          {items.map((v) => (
+            <li key={v.number}>
+              <span>
+                نسخه {v.number} · {v.label ?? "ذخیره‌ی خودکار"} · {new Date(v.createdAt).toLocaleString("fa-IR")}
+              </span>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void restore(v.number)}>
+                بازگردانی
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function Studio({ projectId }: { projectId: string }) {
   const router = useRouter();
   const dark = useHtmlIsDark();
   const theme: "dark" | "light" = dark ? "dark" : "light";
-  const allProjects = useProjects();
-  const storedProject = projectId ? allProjects.find((p) => p.id === projectId) : undefined;
-  // A name typed in the header overrides the stored name for this visit.
+  // Files, revision and save status come from the server. The editor only reads `doc.files` and writes through `sync`.
+  const { state: doc, sync } = useDocumentSync(projectId);
+  const files: Files = doc.files;
+  // A name typed in the header overrides the stored name until the server confirms the rename.
   const [nameOverride, setProjectName] = useState<string | null>(null);
-  const projectName = nameOverride ?? storedProject?.name ?? "پروژه بی‌نام";
+  const projectName = nameOverride ?? doc.project?.name ?? "";
   const [editingName, setEditingName] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const [files, setFiles] = useState<Files>(INITIAL_FILES);
   const [activeFile, setActiveFile] = useState("index.html");
   const [tab, setTab] = useState<Tab>("preview");
   const [inspect, setInspect] = useState(false);
@@ -343,6 +463,53 @@ export default function Studio({ projectId }: { projectId?: string }) {
     </div>
   );
 
+  async function commitName() {
+    setEditingName(false);
+    if (nameOverride === null) return;
+    const next = nameOverride.trim();
+    if (!next || next === doc.project?.name) {
+      setProjectName(null);
+      return;
+    }
+    const r = await renameServerProject(projectId, next);
+    if (r.ok) {
+      setProjectName(next);
+    } else {
+      setProjectName(null);
+      setNotice(r.message);
+    }
+  }
+
+  async function reloadFromServer() {
+    if (doc.unsaved && !window.confirm("تغییرات ذخیره‌نشده‌ی تو کنار گذاشته شود و نسخه‌ی سرور بارگذاری شود؟")) return;
+    await sync.reload();
+  }
+
+  // Nothing from the project is shown until the server has answered, so no placeholder file is ever saved.
+  if (doc.status === "loading" && !doc.project) {
+    return (
+      <div className="studio" role="status" aria-live="polite" style={{ padding: 32 }}>
+        <p className="muted">در حال بارگذاری پروژه…</p>
+      </div>
+    );
+  }
+  if (doc.status === "missing") {
+    return (
+      <div className="studio" style={{ padding: 32 }}>
+        <p role="alert" className="field-error">{doc.message || "پروژه پیدا نشد."}</p>
+        <Link href="/dashboard" className="btn btn-primary btn-sm" style={{ marginTop: 12 }}>بازگشت به داشبورد</Link>
+      </div>
+    );
+  }
+  if (doc.status === "load_error") {
+    return (
+      <div className="studio" style={{ padding: 32 }}>
+        <p role="alert" className="field-error">{doc.message}</p>
+        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 12 }} onClick={() => void sync.load()}>تلاش دوباره</button>
+      </div>
+    );
+  }
+
   return (
     <div className={`studio ${theme === "light" ? "light-mode" : ""}`}>
       <header className="studio-top">
@@ -355,12 +522,13 @@ export default function Studio({ projectId }: { projectId?: string }) {
           </IconBtn>
           <NeromaLogo size={30} />
           {editingName ? (
-            <input className="name-input" autoFocus value={projectName} maxLength={60} onChange={(e) => setProjectName(e.target.value)} onBlur={() => setEditingName(false)} onKeyDown={(e) => { if (e.key === "Enter") setEditingName(false); }} aria-label="نام پروژه" />
+            <input className="name-input" autoFocus value={projectName} maxLength={60} onChange={(e) => setProjectName(e.target.value)} onBlur={() => void commitName()} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label="نام پروژه" />
           ) : (
             <button type="button" className="project-name" onClick={() => setEditingName(true)} title="ویرایش نام پروژه">
               {projectName} ✎
             </button>
           )}
+          <SaveStatusBadge doc={doc} onRetry={() => sync.retry()} onReload={() => void reloadFromServer()} onOverwrite={() => sync.overwrite()} />
         </div>
 
         <div className="top-center">
@@ -524,7 +692,7 @@ export default function Studio({ projectId }: { projectId?: string }) {
                 </ul>
                 <div>
                   <p className="muted small" style={{ marginBottom: 8 }}>ویرایش فایل: <code dir="ltr">{activeFile}</code></p>
-                  <textarea className="code" dir="ltr" spellCheck={false} value={current} onChange={(e) => setFiles((f) => ({ ...f, [activeFile]: e.target.value }))} aria-label={`محتوای ${activeFile}`} />
+                  <textarea className="code" dir="ltr" spellCheck={false} value={current} onChange={(e) => sync.edit({ ...files, [activeFile]: e.target.value })} disabled={doc.status === "loading"} aria-label={`محتوای ${activeFile}`} />
                 </div>
               </div>
             )}
@@ -559,6 +727,9 @@ export default function Studio({ projectId }: { projectId?: string }) {
                   <p className="label">liara.json (فقط خواندنی)</p>
                   <pre className="console" dir="ltr">{LIARA_JSON}</pre>
                 </div>
+                {projectId && (
+                  <VersionsCard projectId={projectId} unsaved={doc.unsaved} onRestored={() => void sync.reload()} />
+                )}
                 <div className="card">
                   <h3 className="col-title"><IconDashboard /> کاربران و سفارش‌ها (CRM)</h3>
                   <p className="muted small" style={{ marginBottom: 8 }}>داده‌ی نمایشی؛ به دیتابیس وصل نیست.</p>

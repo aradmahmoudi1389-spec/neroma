@@ -10,3 +10,13 @@ export function chatEnabled(env: Record<string, string | undefined> = process.en
 }
 
 export const CHAT_RATE_PER_MINUTE = 20;
+
+/**
+ * Second switch that blocks every provider call while the route still runs its checks.
+ * Set NEROMA_DISABLE_PROVIDER_CALLS=true in test or maintenance runs to make sure no request reaches a
+ * paid provider. Only the exact value "true" disables calls. This is not fail-closed: a misspelled value does
+ * not disable calls, so the fail-closed AI_CHAT_ENABLED gate above remains the primary control.
+ */
+export function providerCallsDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NEROMA_DISABLE_PROVIDER_CALLS === "true";
+}

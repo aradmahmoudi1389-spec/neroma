@@ -1,5 +1,5 @@
 import { getUser, projectAccess } from "@/lib/auth/guard";
-import { readFiles, softDeleteProject, updateProject } from "@/lib/project-store";
+import { readFilesWithRevision, softDeleteProject, updateProject } from "@/lib/project-store";
 import { parseProjectName, parseSpace, MAX_PROJECT_NAME } from "@/lib/validation";
 import { readBody, ok, badRequest, unauthorized, notFound, deniedResponse, dbFailure } from "@/lib/http";
 
@@ -14,8 +14,8 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params;
     const access = await projectAccess(id, user.id, "viewer");
     if (!access) return notFound();
-    const files = await readFiles(id);
-    return ok({ project: { ...access.project, role: access.role }, files });
+    const { files, revision } = await readFilesWithRevision(id);
+    return ok({ project: { ...access.project, role: access.role }, files, revision });
   } catch (e) {
     return dbFailure(e, "projects:get");
   }

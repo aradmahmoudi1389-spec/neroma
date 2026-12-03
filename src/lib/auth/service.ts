@@ -134,7 +134,19 @@ export async function verifyOtp(
   await db.session.create({
     data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt },
   });
+  await purgeExpiredSessions(user.id);
   return { user, token, expiresAt };
+}
+
+/**
+ * Deletes this user's expired and revoked sessions. Expired rows are already rejected on read;
+ * this stops them from accumulating. Scoped to one user so the cost stays bounded per login.
+ */
+export async function purgeExpiredSessions(userId: string, now = new Date()): Promise<number> {
+  const result = await db.session.deleteMany({
+    where: { userId, OR: [{ expiresAt: { lte: now } }, { revokedAt: { not: null } }] },
+  });
+  return result.count;
 }
 
 export async function currentUser(token: string | undefined) {

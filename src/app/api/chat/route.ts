@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
 import { SKILLS } from "@/lib/studio";
-import { chatEnabled, CHAT_RATE_PER_MINUTE } from "@/lib/ai-gate";
+import { chatEnabled, providerCallsDisabled, CHAT_RATE_PER_MINUTE } from "@/lib/ai-gate";
+import { checkInputBudget, MAX_OUTPUT_TOKENS, MAX_PROVIDER_RESPONSE_CHARS } from "@/lib/ai-cost";
 import { consumeRate } from "@/lib/rate-limit";
+import { readBody } from "@/lib/http";
 
 export const runtime = "nodejs";
 
@@ -61,10 +63,9 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
+  // 256 KB covers MAX_MESSAGES x MAX_CONTENT plus the context; anything larger is refused before parsing.
+  const body = await readBody(req, 256 * 1024);
+  if (!body) {
     return NextResponse.json({ error: "bad_request", message: "درخواست نامعتبر است." }, { status: 400 });
   }
 
@@ -93,6 +94,17 @@ export async function POST(req: Request) {
 
   const system = kind === "chat" ? CHAT_SYSTEM : studioSystem(skills, context);
   const payload = [{ role: "system", content: system }, ...messages];
+
+  // Input ceiling, checked before any provider call so an oversized request costs nothing.
+  if (!checkInputBudget([system, ...messages.map((m) => m.content)]).ok) {
+    return NextResponse.json({ error: "bad_request", message: "متن ارسالی بیش از حد طولانی است." }, { status: 400 });
+  }
+
+  // Second switch: test or maintenance runs can block every provider call. Reported like the gate.
+  if (providerCallsDisabled()) {
+    return NextResponse.json({ error: "service_unavailable", message: "این بخش موقتاً در دسترس نیست." }, { status: 503 });
+  }
+
   const errors: string[] = [];
 
   for (const up of upstreams()) {
@@ -104,14 +116,20 @@ export async function POST(req: Request) {
       const res = await fetch(up.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${up.key}` },
-        body: JSON.stringify({ model, messages: payload }),
+        body: JSON.stringify({ model, messages: payload, max_tokens: MAX_OUTPUT_TOKENS }),
         signal: AbortSignal.timeout(25_000),
       });
       if (!res.ok) {
         errors.push(`${up.name}: HTTP ${res.status}`);
         continue;
       }
-      const data = (await res.json()) as {
+      // Oversized replies are treated as provider errors; the body is never stored.
+      const raw = await res.text();
+      if (raw.length > MAX_PROVIDER_RESPONSE_CHARS) {
+        errors.push(`${up.name}: پاسخ بیش از حد بزرگ`);
+        continue;
+      }
+      const data = JSON.parse(raw) as {
         choices?: { message?: { content?: unknown } }[];
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       };

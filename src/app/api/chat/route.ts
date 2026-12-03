@@ -34,7 +34,18 @@ function isMsg(m: unknown): m is Msg {
   );
 }
 
+// Fail-closed: this endpoint is disabled in this release. It was reachable without
+// authentication, which allowed anyone to spend the model-provider budget. It stays disabled
+// until the authenticated, rate-limited version is deployed.
+const CHAT_DISABLED = true;
+
 export async function POST(req: Request) {
+  if (CHAT_DISABLED) {
+    return NextResponse.json(
+      { error: "service_unavailable", message: "این بخش موقتاً در دسترس نیست." },
+      { status: 503 },
+    );
+  }
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;

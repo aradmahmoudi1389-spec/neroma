@@ -82,6 +82,7 @@ before(async () => {
 
 after(async () => {
   if (projectIds.length) await db.project.deleteMany({ where: { id: { in: projectIds } } });
+  if (userIds.length) await db.rateLimitEvent.deleteMany({ where: { key: { in: userIds.map((id) => "user:chat:" + id) } } });
   if (userIds.length) await db.user.deleteMany({ where: { id: { in: userIds } } });
   await db.otpCode.deleteMany({ where: { phone: { in: [PHONE_A, PHONE_B, PHONE_BAD] } } });
   await db.$disconnect();
@@ -506,4 +507,53 @@ test("trusted client IP: ignores X-Forwarded-For and rejects multi-valued header
     if (prev === undefined) delete process.env.TRUSTED_CLIENT_IP_HEADER;
     else process.env.TRUSTED_CLIENT_IP_HEADER = prev;
   }
+});
+
+// ---------- AI chat: fail-closed, session, expiry, rate limit ----------
+
+test("chat: fake session cookie -> 401 before any provider stage", async () => {
+  const r = await http("POST", "/api/chat", {
+    cookie: "__Host-neroma_session=" + randomBytes(32).toString("base64url"),
+    body: { messages: [{ role: "user", content: "hi" }] },
+  });
+  assert.equal(r.status, 401);
+  assert.notEqual(r.status, 502, "401 must come before the provider stage");
+});
+
+test("chat: expired session -> 401 (not a provider call)", async () => {
+  const u = await db.user.create({ data: { phone: "09180000701" } });
+  userIds.push(u.id);
+  const { newSessionToken, hashSessionToken } = await import("../../src/lib/auth/session.ts");
+  const token = newSessionToken();
+  await db.session.create({
+    data: { userId: u.id, tokenHash: hashSessionToken(token), expiresAt: new Date(Date.now() - 60_000) },
+  });
+  const r = await http("POST", "/api/chat", {
+    cookie: `__Host-neroma_session=${token}`,
+    body: { messages: [{ role: "user", content: "hi" }] },
+  });
+  assert.equal(r.status, 401, "expired session must be rejected");
+  assert.notEqual(r.status, 502, "expired session must not reach the provider stage");
+});
+
+test("chat: valid session passes the gate and reaches the provider stage (no keys in test env -> 502)", async () => {
+  const { cookie } = await login(PHONE_A);
+  const r = await http("POST", "/api/chat", { cookie, body: { messages: [{ role: "user", content: "hi" }] } });
+  assert.equal(r.status, 502, "with no provider keys the route must fail at the provider stage");
+  assert.equal((r.json as { error: string }).error, "provider_unavailable");
+  assert.ok(!JSON.stringify(r.json).includes("TARS") && !JSON.stringify(r.json).includes("AVALAI"), "no provider details in the response");
+});
+
+test("chat: rate limit allows 20 per minute per user and returns 429 with Retry-After on the 21st", async () => {
+  const { cookie } = await login(PHONE_B);
+  const statuses: number[] = [];
+  let last: Response | null = null;
+  for (let i = 0; i < 21; i++) {
+    const r = await http("POST", "/api/chat", { cookie, body: { messages: [{ role: "user", content: "hi" }] } });
+    statuses.push(r.status);
+    last = r.res;
+  }
+  assert.equal(statuses.slice(0, 20).filter((s) => s === 502).length, 20, `first 20 must reach the provider stage, got ${statuses.join(",")}`);
+  assert.equal(statuses[20], 429, "the 21st request in the window must be rate-limited");
+  assert.ok(last?.headers.get("retry-after"), "429 must include Retry-After");
 });

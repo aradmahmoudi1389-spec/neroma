@@ -7,7 +7,7 @@
     "build": "prisma generate && next build && node scripts/copy-static.mjs",
     "start": "node scripts/start.mjs",
     "lint": "eslint",
-    "test": "node --test tests/auth-and-validation.test.ts tests/sms-farazsms.test.ts",
+    "test": "node --test tests/auth-and-validation.test.ts tests/sms-farazsms.test.ts tests/ai-gate.test.ts",
     "db:migrate": "prisma migrate deploy",
     "db:validate": "prisma validate"
   },

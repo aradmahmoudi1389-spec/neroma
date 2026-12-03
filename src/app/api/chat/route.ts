@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
 import { SKILLS } from "@/lib/studio";
+import { chatEnabled, CHAT_RATE_PER_MINUTE } from "@/lib/ai-gate";
+import { consumeRate } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -36,10 +38,27 @@ function isMsg(m: unknown): m is Msg {
 }
 
 export async function POST(req: Request) {
-  // Every AI call is tied to a logged-in user. Anonymous callers cannot spend the provider budget.
+  // 1) Fail-closed switch: unset or any value other than "true" keeps the endpoint closed.
+  if (!chatEnabled()) {
+    return NextResponse.json({ error: "service_unavailable", message: "این بخش موقتاً در دسترس نیست." }, { status: 503 });
+  }
+  // 2) Session check happens before any provider call or quota use.
   const user = await getUser();
   if (!user) {
     return NextResponse.json({ error: "unauthorized", message: "برای استفاده از دستیار وارد شوید." }, { status: 401 });
+  }
+  // 3) Per-user rate limit, counted before the provider. A failure in the limiter closes the endpoint.
+  let gate;
+  try {
+    gate = await consumeRate("user:chat:" + user.id, 60_000, CHAT_RATE_PER_MINUTE);
+  } catch {
+    return NextResponse.json({ error: "service_unavailable", message: "این بخش موقتاً در دسترس نیست." }, { status: 503 });
+  }
+  if (!gate.allowed) {
+    return NextResponse.json(
+      { error: "rate_limited", message: "تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید." },
+      { status: 429, headers: { "Retry-After": String(gate.retryAfterSec) } },
+    );
   }
 
   let body: Record<string, unknown>;

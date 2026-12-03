@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { cleanExport } from "@/lib/inspect-tagger";
+import { getUser, checkAccess } from "@/lib/auth/guard";
+import { deniedResponse } from "@/lib/http";
 
 export const runtime = "nodejs";
 
@@ -22,12 +24,23 @@ function encodePath(p: string) {
  * Preview-only tags and scripts are removed on the server before anything is sent.
  */
 export async function POST(req: Request) {
-  let body: Body;
+  // Session required. The push is bound to a project the caller can edit.
+  const user = await getUser();
+  if (!user) {
+    return NextResponse.json({ error: "unauthorized", message: "برای اتصال گیت‌هاب وارد حساب خود شوید." }, { status: 401 });
+  }
+  let body: Body & { projectId?: unknown };
   try {
-    body = (await req.json()) as Body;
+    body = (await req.json()) as Body & { projectId?: unknown };
   } catch {
     return NextResponse.json({ error: "درخواست نامعتبر است." }, { status: 400 });
   }
+  const projectId = typeof body.projectId === "string" ? body.projectId : "";
+  if (!projectId || projectId.length > 64) {
+    return NextResponse.json({ error: "شناسه‌ی پروژه الزامی است." }, { status: 400 });
+  }
+  const access = await checkAccess(projectId, user.id, "editor");
+  if (!access.ok) return deniedResponse(access);
 
   const token = typeof body.token === "string" ? body.token.trim() : "";
   const repo = typeof body.repo === "string" ? body.repo.trim() : "";

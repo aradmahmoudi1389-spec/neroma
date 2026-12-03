@@ -161,3 +161,12 @@ model Message {
 
   @@index([conversationId, createdAt])
 }
+
+// Sliding-window rate-limit events. Keys look like "ip:<addr>", "phone:<number>", "user:<id>".
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  key       String   @db.VarChar(120)
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}

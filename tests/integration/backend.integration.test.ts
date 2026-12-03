@@ -181,10 +181,11 @@ test("ownership: a second user cannot read, edit, or delete the first user's pro
   createdProjectIds.push(p.id);
 
   assert.equal(await guard.projectAccess(p.id, intruder.id, "viewer"), null, "read must be denied");
-  assert.equal(await store.saveFiles(p.id, intruder.id, { "s.txt": "hacked" }), "forbidden", "write must be denied");
-  assert.equal(await store.updateProject(p.id, intruder.id, { name: "x" }), false, "rename must be denied");
-  assert.equal(await store.softDeleteProject(p.id, intruder.id), false, "delete must be denied");
-  assert.equal(await store.listVersions(p.id, intruder.id), null, "versions must be hidden");
+  assert.deepEqual(await guard.checkAccess(p.id, intruder.id, "viewer"), { ok: false, denied: 404 }, "non-member read: 404");
+  assert.deepEqual(await store.saveFiles(p.id, intruder.id, { "s.txt": "hacked" }), { ok: false, denied: 404 }, "non-member write: 404");
+  assert.deepEqual(await store.updateProject(p.id, intruder.id, { name: "x" }), { ok: false, denied: 404 }, "non-member rename: 404");
+  assert.deepEqual(await store.softDeleteProject(p.id, intruder.id), { ok: false, denied: 404 }, "non-member delete: 404");
+  assert.deepEqual(await store.listVersions(p.id, intruder.id), { ok: false, denied: 404 }, "non-member versions: 404");
 
   const stillSecret = await store.readFiles(p.id);
   assert.equal(stillSecret["s.txt"], "secret", "owner data must be unchanged");
@@ -198,7 +199,7 @@ test("membership: a viewer can read but not edit", async () => {
   await db.projectMember.create({ data: { projectId: p.id, userId: viewer.id, role: "viewer" } });
 
   assert.ok(await guard.projectAccess(p.id, viewer.id, "viewer"), "viewer can read");
-  assert.equal(await store.saveFiles(p.id, viewer.id, { "v.txt": "b" }), "forbidden", "viewer cannot write");
+  assert.deepEqual(await store.saveFiles(p.id, viewer.id, { "v.txt": "b" }), { ok: false, denied: 403 }, "viewer write: 403");
 });
 
 test("conversations and messages: stored per owner, invisible to others", async () => {

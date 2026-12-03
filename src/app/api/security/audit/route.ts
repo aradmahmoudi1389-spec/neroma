@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auditFiles } from "@/lib/security-audit";
+import { getUser } from "@/lib/auth/guard";
 
 export const runtime = "nodejs";
 
@@ -8,6 +9,11 @@ const MAX_FILE_BYTES = 200_000;
 
 /** Scans a project's files and returns a score with findings. Nothing is stored. */
 export async function POST(req: Request) {
+  // Session required: the scanner is a private tool, not a public endpoint.
+  const user = await getUser();
+  if (!user) {
+    return NextResponse.json({ error: "unauthorized", message: "برای استفاده از این بخش وارد شوید." }, { status: 401 });
+  }
   let body: { files?: unknown };
   try {
     body = (await req.json()) as { files?: unknown };

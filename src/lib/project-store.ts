@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import { MAX_VERSIONS, validateFiles } from "@/lib/validation";
-import { projectAccess } from "@/lib/auth/guard";
+import { checkAccess, type Denied } from "@/lib/auth/guard";
 import type { Role } from "@/lib/auth/access";
 
 export type FileMap = Record<string, string>;
@@ -42,8 +42,7 @@ export async function listProjects(userId: string): Promise<ProjectSummary[]> {
 
 /**
  * Creates a project with its first files and version 1 in one transaction.
- * When `localId` is given and already imported for this owner, the existing project is returned,
- * which makes re-running a localStorage import safe.
+ * When `localId` is given and already imported for this owner, the existing project is returned.
  */
 export async function createProject(input: {
   ownerId: string;
@@ -62,12 +61,7 @@ export async function createProject(input: {
 
   const project = await db.$transaction(async (tx) => {
     const p = await tx.project.create({
-      data: {
-        ownerId: input.ownerId,
-        name: input.name,
-        space: input.space,
-        localId: input.localId ?? null,
-      },
+      data: { ownerId: input.ownerId, name: input.name, space: input.space, localId: input.localId ?? null },
       select: { id: true },
     });
     await tx.projectFile.createMany({
@@ -86,20 +80,22 @@ export async function createProject(input: {
   return { id: project.id, created: true };
 }
 
+/** Owner only. */
 export async function updateProject(
   projectId: string,
   userId: string,
   patch: { name?: string; space?: "general" | "build" | "crm" },
-): Promise<boolean> {
-  const access = await projectAccess(projectId, userId, "owner");
-  if (!access) return false;
+): Promise<true | Denied> {
+  const access = await checkAccess(projectId, userId, "owner");
+  if (!access.ok) return access;
   await db.project.update({ where: { id: projectId }, data: patch });
   return true;
 }
 
-export async function softDeleteProject(projectId: string, userId: string): Promise<boolean> {
-  const access = await projectAccess(projectId, userId, "owner");
-  if (!access) return false;
+/** Owner only. */
+export async function softDeleteProject(projectId: string, userId: string): Promise<true | Denied> {
+  const access = await checkAccess(projectId, userId, "owner");
+  if (!access.ok) return access;
   await db.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
   return true;
 }
@@ -116,18 +112,17 @@ export async function readFiles(projectId: string): Promise<FileMap> {
 export type SaveResult = { changed: boolean; version: number | null };
 
 /**
- * Replaces the project's files with `next`. Files missing from `next` are deleted.
- * A new version is written only when the content actually changed. Old versions beyond
- * MAX_VERSIONS are pruned in the same transaction.
+ * Replaces the project's files with `next` (editor or owner). Files missing from `next` are deleted.
+ * A version is written only when content changed. Older versions beyond MAX_VERSIONS are pruned.
  */
 export async function saveFiles(
   projectId: string,
   userId: string,
   next: FileMap,
   label?: string,
-): Promise<SaveResult | "forbidden" | "invalid"> {
-  const access = await projectAccess(projectId, userId, "editor");
-  if (!access) return "forbidden";
+): Promise<SaveResult | Denied | "invalid"> {
+  const access = await checkAccess(projectId, userId, "editor");
+  if (!access.ok) return access;
   if (validateFiles(next).length > 0) return "invalid";
 
   return db.$transaction(
@@ -144,18 +139,15 @@ export async function saveFiles(
 
       for (const [path, content] of Object.entries(next)) {
         if (currentMap[path] === content) continue;
+        const size = Buffer.byteLength(content, "utf8");
         await tx.projectFile.upsert({
           where: { projectId_path: { projectId, path } },
-          update: { content, sizeBytes: Buffer.byteLength(content, "utf8") },
-          create: { projectId, path, content, sizeBytes: Buffer.byteLength(content, "utf8") },
+          update: { content, sizeBytes: size },
+          create: { projectId, path, content, sizeBytes: size },
         });
       }
 
-      const last = await tx.projectVersion.findFirst({
-        where: { projectId },
-        orderBy: { number: "desc" },
-        select: { number: true },
-      });
+      const last = await tx.projectVersion.findFirst({ where: { projectId }, orderBy: { number: "desc" }, select: { number: true } });
       const number = (last?.number ?? 0) + 1;
       await tx.projectVersion.create({
         data: { projectId, number, createdById: userId, label: label?.slice(0, 120) ?? null, snapshot: next },
@@ -168,9 +160,10 @@ export async function saveFiles(
   );
 }
 
+/** Any member with viewer access. */
 export async function listVersions(projectId: string, userId: string) {
-  const access = await projectAccess(projectId, userId, "viewer");
-  if (!access) return null;
+  const access = await checkAccess(projectId, userId, "viewer");
+  if (!access.ok) return access;
   return db.projectVersion.findMany({
     where: { projectId },
     orderBy: { number: "desc" },
@@ -179,13 +172,14 @@ export async function listVersions(projectId: string, userId: string) {
   });
 }
 
+/** Editor or owner. */
 export async function restoreVersion(
   projectId: string,
   userId: string,
   number: number,
-): Promise<SaveResult | "forbidden" | "not_found" | "invalid"> {
-  const access = await projectAccess(projectId, userId, "editor");
-  if (!access) return "forbidden";
+): Promise<SaveResult | Denied | "not_found" | "invalid"> {
+  const access = await checkAccess(projectId, userId, "editor");
+  if (!access.ok) return access;
   const v = await db.projectVersion.findUnique({
     where: { projectId_number: { projectId, number } },
     select: { snapshot: true },

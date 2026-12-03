@@ -37,3 +37,18 @@ export function dbFailure(e: unknown, route: string) {
     { status: 503 },
   );
 }
+
+/** Maps a permission denial to its response: 404 hides existence, 403 means a member lacks the role. */
+export function deniedResponse(d: { denied: 403 | 404 }) {
+  if (d.denied === 403) {
+    return NextResponse.json({ error: "forbidden", message: "این کار با نقش شما مجاز نیست." }, { status: 403 });
+  }
+  return notFound();
+}
+
+export function tooManyRequests(retryAfterSec: number) {
+  return NextResponse.json(
+    { error: "rate_limited", message: "تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید." },
+    { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+  );
+}

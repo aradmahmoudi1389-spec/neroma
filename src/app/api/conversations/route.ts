@@ -1,6 +1,6 @@
-import { getUser, projectAccess } from "@/lib/auth/guard";
+import { getUser, checkAccess, projectAccess } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
-import { readBody, ok, badRequest, unauthorized, notFound, dbFailure } from "@/lib/http";
+import { readBody, ok, badRequest, unauthorized, notFound, deniedResponse, dbFailure } from "@/lib/http";
 
 export const runtime = "nodejs";
 
@@ -40,7 +40,8 @@ export async function POST(req: Request) {
 
     let projectId: string | null = null;
     if (typeof body.projectId === "string") {
-      if (!(await projectAccess(body.projectId, user.id, "editor"))) return notFound();
+      const access = await checkAccess(body.projectId, user.id, "editor");
+      if (!access.ok) return deniedResponse(access);
       projectId = body.projectId;
     }
 

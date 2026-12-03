@@ -12,16 +12,29 @@ export async function getUser(): Promise<AuthUser | null> {
   return currentUser(store.get(SESSION_COOKIE)?.value);
 }
 
-/**
- * Loads a project only if the user owns it or is a member with at least `required` role.
- * Returns null for both "missing" and "not yours", so existence is never revealed.
- */
+/** Read-only project lookup for a user. Returns null for missing, deleted, or not-a-member. */
 export async function projectAccess(projectId: string, userId: string, required: Role) {
+  const res = await checkAccess(projectId, userId, required);
+  return res.ok ? { project: res.project, role: res.role } : null;
+}
+
+export type Denied = { ok: false; denied: 403 | 404 };
+export type AccessResult =
+  | { ok: true; project: { id: string; ownerId: string; name: string; space: string; updatedAt: Date }; role: Role }
+  | Denied;
+
+/**
+ * Permission rule (server-side, every call):
+ *  - project missing, deleted, or the user is not a member  -> 404 (existence is not revealed)
+ *  - member whose role is below the required role          -> 403
+ *  - otherwise                                             -> ok
+ */
+export async function checkAccess(projectId: string, userId: string, required: Role): Promise<AccessResult> {
   const project = await db.project.findFirst({
     where: { id: projectId, deletedAt: null },
     select: { id: true, ownerId: true, name: true, space: true, updatedAt: true },
   });
-  if (!project) return null;
+  if (!project) return { ok: false, denied: 404 };
 
   let role: Role | null = null;
   if (project.ownerId === userId) {
@@ -33,5 +46,7 @@ export async function projectAccess(projectId: string, userId: string, required:
     });
     role = asRole(member?.role ?? null);
   }
-  return roleAtLeast(role, required) ? { project, role: role as Role } : null;
+  if (!role) return { ok: false, denied: 404 };
+  if (!roleAtLeast(role, required)) return { ok: false, denied: 403 };
+  return { ok: true, project, role };
 }

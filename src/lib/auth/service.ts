@@ -22,16 +22,42 @@ export async function sendOtp(rawPhone: unknown): Promise<{ ok: true; expiresInS
   }
 
   const now = Date.now();
-  const recent = await db.otpCode.count({ where: { phone, createdAt: { gt: new Date(now - SEND_COOLDOWN_MS) } } });
-  if (recent > 0) return err(429, "cooldown", "لطفاً کمی صبر کنید و دوباره تلاش کنید.");
-
-  const hour = await db.otpCode.count({ where: { phone, createdAt: { gt: new Date(now - 60 * 60 * 1000) } } });
-  if (hour >= SENDS_PER_HOUR) return err(429, "hourly_limit", "تعداد درخواست کد برای این شماره زیاد است. بعداً تلاش کنید.");
+  // Check and claim happen in one transaction that holds a per-phone advisory lock, so parallel
+  // requests for the same number cannot both pass the cooldown. The SMS call stays outside the lock.
+  let claimed: { ok: true; slotId: string } | { ok: false; error: ServiceError };
+  try {
+    claimed = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${phone}))`;
+        const recent = await tx.otpCode.count({ where: { phone, createdAt: { gt: new Date(now - SEND_COOLDOWN_MS) } } });
+        if (recent > 0) {
+          return { ok: false as const, error: err(429, "cooldown", "لطفاً کمی صبر کنید و دوباره تلاش کنید.") };
+        }
+        const hour = await tx.otpCode.count({ where: { phone, createdAt: { gt: new Date(now - 60 * 60 * 1000) } } });
+        if (hour >= SENDS_PER_HOUR) {
+          return { ok: false as const, error: err(429, "hourly_limit", "تعداد درخواست کد برای این شماره زیاد است. بعداً تلاش کنید.") };
+        }
+        // Placeholder row reserves the cooldown slot; it is removed if the SMS does not go out.
+        const slot = await tx.otpCode.create({
+          data: { phone, codeHash: "pending", expiresAt: new Date(now), consumedAt: new Date(now) },
+          select: { id: true },
+        });
+        return { ok: true as const, slotId: slot.id };
+      },
+      // Six sequential round-trips to a remote database can exceed Prisma's 5 s default.
+      { timeout: 20_000, maxWait: 20_000 },
+    );
+  } catch {
+    // Lock wait or transaction failure: refuse rather than send without the guard.
+    return err(503, "otp_busy", "درخواست‌ها زیاد است. چند ثانیه بعد دوباره تلاش کنید.");
+  }
+  if (!claimed.ok) return claimed.error;
 
   const code = generateOtpCode();
   try {
     await sendOtpSms(phone, code);
   } catch (e) {
+    await db.otpCode.delete({ where: { id: claimed.slotId } }).catch(() => undefined);
     // No code is stored and no success is reported unless the provider accepted the request.
     if (e instanceof SmsError && e.code === "config_missing") {
       // Names of missing variables are logged server-side only; the user sees a generic message.
@@ -45,8 +71,10 @@ export async function sendOtp(rawPhone: unknown): Promise<{ ok: true; expiresInS
     return err(502, "sms_failed", "ارسال کد ناموفق بود. دوباره تلاش کنید.");
   }
 
-  await db.otpCode.create({
-    data: { phone, codeHash: hashOtp(phone, code), expiresAt: new Date(now + OTP_TTL_MS) },
+  // Turn the reserved slot into the real OTP row (one row per send).
+  await db.otpCode.update({
+    where: { id: claimed.slotId },
+    data: { codeHash: hashOtp(phone, code), expiresAt: new Date(now + OTP_TTL_MS), consumedAt: null },
   });
   // Keep the table small: drop codes older than a day.
   await db.otpCode.deleteMany({ where: { phone, createdAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } } });
